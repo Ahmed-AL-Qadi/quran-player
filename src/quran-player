@@ -1,0 +1,1093 @@
+#!/usr/bin/env python3
+"""Quran Player - GNOME top bar tray player with a switchable Arabic / English UI."""
+import os
+os.environ["GDK_BACKEND"] = "x11"
+
+import glob
+import html
+import json
+import time
+import signal
+import traceback
+import gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('Gst', '1.0')
+
+try:
+    gi.require_version('AppIndicator3', '0.1')
+    from gi.repository import AppIndicator3
+except ValueError:
+    gi.require_version('AyatanaAppIndicator3', '0.1')
+    from gi.repository import AyatanaAppIndicator3 as AppIndicator3
+
+from gi.repository import Gtk, Gdk, Gst, GLib, Pango
+
+try:
+    import cairo
+    HAVE_CAIRO = True
+except ImportError:
+    HAVE_CAIRO = False
+
+Gst.init(None)
+
+CONFIG_PATH = os.path.expanduser("~/.config/quran-player/config.json")
+STATE_PATH = os.path.expanduser("~/.config/quran-player/state.json")
+DEFAULT_AUDIO_DIR = os.path.expanduser("~/.local/share/quran-player/audio")
+
+# Where each monitor's popup sits relative to that monitor's top-left corner.
+PANEL_OFFSET_X = 20
+PANEL_OFFSET_Y = 36
+
+STRINGS = {
+    "ar": {
+        "title": "تلاوة القرآن الكريم",
+        "select_surah": "اختر سورة",
+        "play": "▶ تشغيل",
+        "pause": "⏸ إيقاف مؤقت",
+        "stop": "⏹ إيقاف",
+        "search": "ابحث عن سورة...",
+        "loading": "(جارٍ التحميل…)",
+        "menu_toggle": "📖 إظهار / إخفاء المشغّل",
+        "menu_language": "🌐 English",
+        "menu_quit": "❌ خروج",
+        "lang_button": "EN",
+        "lang_tooltip": "Switch to English",
+        "no_audio": "لا توجد تسجيلات. ضع الملفات 001.mp3 … 114.mp3 في المجلد:\n{dir}",
+    },
+    "en": {
+        "title": "Quran Recitation",
+        "select_surah": "Select a surah",
+        "play": "▶ Play",
+        "pause": "⏸ Pause",
+        "stop": "⏹ Stop",
+        "search": "Search surah...",
+        "loading": "(loading…)",
+        "menu_toggle": "📖 Show / Hide Player",
+        "menu_language": "🌐 العربية",
+        "menu_quit": "❌ Quit",
+        "lang_button": "ع",
+        "lang_tooltip": "التبديل إلى العربية",
+        "no_audio": "No recordings found. Put 001.mp3 … 114.mp3 in:\n{dir}",
+    },
+}
+
+SURA_NAMES_EN = [
+    "Al-Fatihah", "Al-Baqarah", "Ali 'Imran", "An-Nisa",
+    "Al-Ma'idah", "Al-An'am", "Al-A'raf", "Al-Anfal",
+    "At-Tawbah", "Yunus", "Hud", "Yusuf",
+    "Ar-Ra'd", "Ibrahim", "Al-Hijr", "An-Nahl",
+    "Al-Isra", "Al-Kahf", "Maryam", "Taha",
+    "Al-Anbiya", "Al-Hajj", "Al-Mu'minun", "An-Nur",
+    "Al-Furqan", "Ash-Shu'ara", "An-Naml", "Al-Qasas",
+    "Al-Ankabut", "Ar-Rum", "Luqman", "As-Sajdah",
+    "Al-Ahzab", "Saba", "Fatir", "Ya-Sin",
+    "As-Saffat", "Sad", "Az-Zumar", "Ghafir",
+    "Fussilat", "Ash-Shura", "Az-Zukhruf", "Ad-Dukhan",
+    "Al-Jathiyah", "Al-Ahqaf", "Muhammad", "Al-Fath",
+    "Al-Hujurat", "Qaf", "Adh-Dhariyat", "At-Tur",
+    "An-Najm", "Al-Qamar", "Ar-Rahman", "Al-Waqi'ah",
+    "Al-Hadid", "Al-Mujadila", "Al-Hashr", "Al-Mumtahanah",
+    "As-Saff", "Al-Jumu'ah", "Al-Munafiqun", "At-Taghabun",
+    "At-Talaq", "At-Tahrim", "Al-Mulk", "Al-Qalam",
+    "Al-Haqqah", "Al-Ma'arij", "Nuh", "Al-Jinn",
+    "Al-Muzzammil", "Al-Muddaththir", "Al-Qiyamah", "Al-Insan",
+    "Al-Mursalat", "An-Naba", "An-Nazi'at", "'Abasa",
+    "At-Takwir", "Al-Infitar", "Al-Mutaffifin", "Al-Inshiqaq",
+    "Al-Buruj", "At-Tariq", "Al-A'la", "Al-Ghashiyah",
+    "Al-Fajr", "Al-Balad", "Ash-Shams", "Al-Layl",
+    "Ad-Duhaa", "Ash-Sharh", "At-Tin", "Al-'Alaq",
+    "Al-Qadr", "Al-Bayyinah", "Az-Zalzalah", "Al-'Adiyat",
+    "Al-Qari'ah", "At-Takathur", "Al-'Asr", "Al-Humazah",
+    "Al-Fil", "Quraysh", "Al-Ma'un", "Al-Kawthar",
+    "Al-Kafirun", "An-Nasr", "Al-Masad", "Al-Ikhlas",
+    "Al-Falaq", "An-Nas",
+]
+
+SURA_NAMES_AR = [
+    "الفَاتِحَة", "البَقَرَة", "آلِ عِمْرَان", "النِّسَاء",
+    "المَائِدَة", "الأَنْعَام", "الأَعْرَاف", "الأَنْفَال",
+    "التَّوْبَة", "يُونُس", "هُود", "يُوسُف",
+    "الرَّعْد", "إِبْرَاهِيم", "الحِجْر", "النَّحْل",
+    "الإِسْرَاء", "الكَهْف", "مَرْيَم", "طه",
+    "الأَنْبِيَاء", "الحَجّ", "المُؤْمِنُون", "النُّور",
+    "الفُرْقَان", "الشُّعَرَاء", "النَّمْل", "القَصَص",
+    "العَنْكَبُوت", "الرُّوم", "لُقْمَان", "السَّجْدَة",
+    "الأَحْزَاب", "سَبَأ", "فَاطِر", "يس",
+    "الصَّافَّات", "ص", "الزُّمَر", "غَافِر",
+    "فُصِّلَت", "الشُّورَى", "الزُّخْرُف", "الدُّخَان",
+    "الجَاثِيَة", "الأَحْقَاف", "مُحَمَّد", "الفَتْح",
+    "الحُجُرَات", "ق", "الذَّارِيَات", "الطُّور",
+    "النَّجْم", "القَمَر", "الرَّحْمَن", "الوَاقِعَة",
+    "الحَدِيد", "المُجَادِلَة", "الحَشْر", "المُمْتَحِنَة",
+    "الصَّفّ", "الجُمُعَة", "المُنَافِقُون", "التَّغَابُن",
+    "الطَّلَاق", "التَّحْرِيم", "المُلْك", "القَلَم",
+    "الحَاقَّة", "المَعَارِج", "نُوح", "الجِنّ",
+    "المُزَّمِّل", "المُدَّثِّر", "القِيَامَة", "الإِنْسَان",
+    "المُرْسَلَات", "النَّبَأ", "النَّازِعَات", "عَبَسَ",
+    "التَّكْوِير", "الانْفِطَار", "المُطَفِّفِين", "الانْشِقَاق",
+    "البُرُوج", "الطَّارِق", "الأَعْلَى", "الغَاشِيَة",
+    "الفَجْر", "البَلَد", "الشَّمْس", "اللَّيْل",
+    "الضُّحَى", "الشَّرْح", "التِّين", "العَلَق",
+    "القَدْر", "البَيِّنَة", "الزَّلْزَلَة", "العَادِيَات",
+    "القَارِعَة", "التَّكَاثُر", "العَصْر", "الهُمَزَة",
+    "الفِيل", "قُرَيْش", "المَاعُون", "الكَوْثَر",
+    "الكَافِرُون", "النَّصْر", "المَسَد", "الإِخْلَاص",
+    "الفَلَق", "النَّاس",
+]
+assert len(SURA_NAMES_EN) == 114 and len(SURA_NAMES_AR) == 114
+
+ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+WESTERN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_DIACRITICS = dict.fromkeys(list(range(0x064B, 0x0660)) + [0x0670, 0x0640])
+_STRIP = dict.fromkeys(map(ord, "-'’‘ʻʼʿʾ`´ _"))
+
+
+def to_arabic_digits(n):
+    return str(n).translate(ARABIC_DIGITS)
+
+
+def normalize_search(text):
+    # Makes "البقرة" match "البَقَرَة", "2" match "٢", and "al baqarah" match "Al-Baqarah".
+    text = text.translate(WESTERN_DIGITS).translate(_DIACRITICS).translate(_STRIP).lower()
+    for a in "أإآٱ":
+        text = text.replace(a, "ا")
+    return text.replace("ى", "ي").replace("ة", "ه")
+
+
+def path_to_uri(path):
+    # Proper URI quoting, so spaces and non-Latin characters in paths work.
+    return GLib.filename_to_uri(os.path.abspath(path), None)
+
+
+def load_config():
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config_value(key, value):
+    cfg = load_config()
+    cfg[key] = value
+    try:
+        os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+
+
+def resolve_audio_dir(cfg):
+    value = cfg.get("audio_dir")
+    if value:
+        return os.path.expanduser(str(value))
+    return DEFAULT_AUDIO_DIR
+
+
+def detect_default_language():
+    for var in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
+        value = os.environ.get(var, "")
+        if value:
+            return "ar" if value.lower().startswith("ar") else "en"
+    return "en"
+
+
+class PlayerPanel(Gtk.Window):
+    """One popup window per monitor. All panels share one controller."""
+
+    def __init__(self, ctl, monitor_index):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.ctl = ctl
+        self.monitor_index = monitor_index
+        self.target_pos = (0, 0)
+        self.rows = []
+        T = ctl.tr
+
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.set_type_hint(Gdk.WindowTypeHint.NORMAL)
+        self.set_default_size(360, 500)
+        self.set_can_focus(True)
+
+        main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        main_box.set_margin_top(12)
+        main_box.set_margin_bottom(12)
+        main_box.set_margin_start(12)
+        main_box.set_margin_end(12)
+        self.add(main_box)
+
+        header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        title_lbl = Gtk.Label(label="<b>%s</b>" % html.escape(T("title"), quote=False))
+        title_lbl.set_use_markup(True)
+        title_lbl.set_xalign(0)
+
+        close_btn = Gtk.Button(label="✕")
+        close_btn.set_relief(Gtk.ReliefStyle.NONE)
+        close_btn.connect("clicked", lambda w: ctl.close_popup())
+
+        lang_btn = Gtk.Button(label=T("lang_button"))
+        lang_btn.set_relief(Gtk.ReliefStyle.NONE)
+        lang_btn.set_tooltip_text(T("lang_tooltip"))
+        lang_btn.connect("clicked", lambda w: ctl.request_language_toggle())
+
+        header_box.pack_start(title_lbl, True, True, 0)
+        header_box.pack_end(close_btn, False, False, 0)
+        header_box.pack_end(lang_btn, False, False, 0)
+        main_box.pack_start(header_box, False, False, 0)
+
+        player_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        player_card.get_style_context().add_class("player-card")
+        main_box.pack_start(player_card, False, False, 0)
+
+        self.now_playing_label = Gtk.Label(label="")
+        self.now_playing_label.set_ellipsize(Pango.EllipsizeMode.END)
+        player_card.pack_start(self.now_playing_label, False, False, 0)
+
+        # Seek slider (always left-to-right, like normal media controls)
+        self.slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.slider.set_draw_value(False)
+        self.slider.set_direction(Gtk.TextDirection.LTR)
+        self.slider.connect("button-press-event", ctl.on_slider_press, self)
+        self.slider.connect("button-release-event", ctl.on_slider_release, self)
+        self.slider.connect("value-changed", ctl.on_slider_value_changed, self)
+        player_card.pack_start(self.slider, False, False, 0)
+
+        self.time_label = Gtk.Label(label="00:00 / 00:00")
+        self.time_label.get_style_context().add_class("time-label")
+        self.time_label.set_direction(Gtk.TextDirection.LTR)
+        player_card.pack_start(self.time_label, False, False, 0)
+
+        # Volume slider
+        volume_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        volume_icon = Gtk.Label(label="🔊")
+        volume_box.pack_start(volume_icon, False, False, 0)
+        self.volume_slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.volume_slider.set_draw_value(False)
+        self.volume_slider.set_hexpand(True)
+        self.volume_slider.set_direction(Gtk.TextDirection.LTR)
+        self.volume_slider.connect("value-changed", ctl.on_volume_changed, self)
+        volume_box.pack_start(self.volume_slider, True, True, 0)
+        player_card.pack_start(volume_box, False, False, 0)
+
+        controls_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        controls_box.set_halign(Gtk.Align.CENTER)
+        player_card.pack_start(controls_box, False, False, 0)
+
+        self.btn_play = Gtk.Button(label=T("play"))
+        self.btn_play.connect("clicked", ctl.toggle_play_pause)
+        controls_box.pack_start(self.btn_play, False, False, 0)
+
+        self.btn_stop = Gtk.Button(label=T("stop"))
+        self.btn_stop.connect("clicked", ctl.stop_audio)
+        controls_box.pack_start(self.btn_stop, False, False, 0)
+
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text(T("search"))
+        self.search_entry.connect("search-changed", lambda e: self.listbox.invalidate_filter())
+        main_box.pack_start(self.search_entry, False, False, 0)
+
+        if not ctl.surahs:
+            hint = Gtk.Label(label=T("no_audio").format(dir=ctl.audio_dir))
+            hint.set_line_wrap(True)
+            hint.set_xalign(0)
+            hint.set_selectable(True)
+            main_box.pack_start(hint, False, False, 0)
+
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        main_box.pack_start(scrolled, True, True, 0)
+
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_filter_func(self.filter_surah)
+        self.listbox.connect("row-activated", ctl.on_row_activated)
+        scrolled.add(self.listbox)
+
+        for filepath, idx in ctl.surahs:
+            label_text = ctl.surah_label(idx)
+            row = Gtk.ListBoxRow()
+            lbl = Gtk.Label(label=label_text, xalign=0)
+            lbl.set_margin_top(6)
+            lbl.set_margin_bottom(6)
+            lbl.set_margin_start(8)
+            lbl.set_margin_end(8)
+            if ctl.lang == "ar":
+                lbl.get_style_context().add_class("surah-ar")
+            row.add(lbl)
+            row.filepath = filepath
+            row.idx = idx
+            row.surah_name = label_text
+            row.search_key = ctl.search_keys[filepath]
+            self.listbox.add(row)
+            self.rows.append(row)
+
+        self.connect("key-press-event", self.on_key_press)
+
+    def filter_surah(self, row):
+        query = normalize_search(self.search_entry.get_text())
+        if not query:
+            return True
+        if query.isascii() and query.isdigit():
+            return int(query) == row.idx
+        return query in row.search_key
+
+    def select_filepath(self, filepath):
+        for row in self.rows:
+            if row.filepath == filepath:
+                self.listbox.select_row(row)
+                return
+
+    def on_key_press(self, widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.ctl.close_popup()
+            return True
+        return False
+
+
+class QuranPlayer:
+    def __init__(self):
+        cfg = load_config()
+        lang = cfg.get("language")
+        self.lang = lang if lang in STRINGS else detect_default_language()
+        Gtk.Widget.set_default_direction(
+            Gtk.TextDirection.RTL if self.lang == "ar" else Gtk.TextDirection.LTR)
+
+        self.audio_dir = resolve_audio_dir(cfg)
+        self.surahs = []  # (file path, surah number)
+        self.idx_by_path = {}
+        self.search_keys = {}
+        base = glob.escape(self.audio_dir)
+        for idx in range(1, 115):
+            matches = sorted(glob.glob(os.path.join(base, f"{idx:03d}*")))
+            if not matches:
+                matches = sorted(glob.glob(os.path.join(base, f"{idx}.*")))
+            if matches:
+                path = matches[0]
+                self.surahs.append((path, idx))
+                self.idx_by_path[path] = idx
+                self.search_keys[path] = normalize_search(
+                    f"{idx} {SURA_NAMES_EN[idx - 1]} {SURA_NAMES_AR[idx - 1]}")
+        if not self.surahs:
+            print(f"WARNING: no audio files found in {self.audio_dir} "
+                  f"(expected names like 001.mp3 ... 114.mp3)", flush=True)
+
+        self.player = Gst.ElementFactory.make("playbin", "quran-player")
+        self.player.set_property("volume", 1.0)
+        self.is_playing = False
+        self.is_user_dragging = False
+        self.drag_panel = None
+        self.drag_start_time = 0
+        self.pending_seek_val = None
+        self.seek_cooldown = 0
+        self.current_filepath = None
+        self.pending_restore_pos = None
+        self._volume_syncing = False
+
+        # Display state shared by every panel (pushed to new panels too)
+        self.ui_play_sensitive = True
+        self.ui_time_text = "00:00 / 00:00"
+        self.slider_upper = 100.0
+        self.slider_value = 0.0
+        self.ui_volume = 100.0
+
+        self.panels = []
+        self.primary_index = 0
+        self._backdrop_origin = (0, 0)
+        self._backdrop_size = (1, 1)
+
+        bus = self.player.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::eos", self.on_eos)
+        bus.connect("message::async-done", self.on_async_done)
+
+        self.apply_css()
+        self._create_backdrop()
+
+        self.indicator = AppIndicator3.Indicator.new(
+            "quran-topbar-player",
+            "audio-headphones",
+            AppIndicator3.IndicatorCategory.APPLICATION_STATUS
+        )
+        self.indicator.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
+        self.indicator.set_menu(self.build_indicator_menu())
+
+        self._build_panels()
+
+        self.load_saved_state()
+        GLib.timeout_add(250, self.update_slider)
+        GLib.timeout_add(5000, self.periodic_save)
+
+        for sig in (signal.SIGTERM, signal.SIGINT):  # SIGHUP intentionally excluded
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, self._on_terminate_signal, sig)
+
+        # SIGUSR1 toggles the popups (for a keyboard shortcut)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._on_toggle_signal)
+
+    # ---------- language ----------
+
+    def tr(self, key):
+        return STRINGS[self.lang][key]
+
+    def surah_label(self, idx):
+        if self.lang == "ar":
+            return f"{to_arabic_digits(idx)} - {SURA_NAMES_AR[idx - 1]}"
+        return f"{idx} - {SURA_NAMES_EN[idx - 1]}"
+
+    def label_for_path(self, path):
+        idx = self.idx_by_path.get(path)
+        return self.surah_label(idx) if idx else os.path.basename(path)
+
+    def request_language_toggle(self):
+        # Deferred: the clicked button lives in a window that is about to be rebuilt.
+        GLib.idle_add(self._apply_language_toggle)
+
+    def _apply_language_toggle(self):
+        self.set_language("en" if self.lang == "ar" else "ar")
+        return GLib.SOURCE_REMOVE
+
+    def set_language(self, lang):
+        if lang not in STRINGS:
+            return
+        was_open = self._is_open()
+        self.lang = lang
+        save_config_value("language", lang)
+        Gtk.Widget.set_default_direction(
+            Gtk.TextDirection.RTL if lang == "ar" else Gtk.TextDirection.LTR)
+        self.is_user_dragging = False
+        self.drag_panel = None
+        self.retranslate_menu()
+        self._build_panels()
+        if was_open:
+            self.open_popup()
+        print(f"LANGUAGE: {lang}", flush=True)
+
+    # ---------- panels (one per monitor) ----------
+
+    def _build_panels(self):
+        for p in self.panels:
+            p.destroy()
+        self.panels = []
+
+        display = Gdk.Display.get_default()
+        n = display.get_n_monitors()
+        primary = display.get_primary_monitor()
+        self.primary_index = 0
+        for i in range(n):
+            monitor = display.get_monitor(i)
+            if primary is not None and monitor == primary:
+                self.primary_index = i
+            panel = PlayerPanel(self, i)
+            self.panels.append(panel)
+        self._refresh_panel_positions()
+        for panel in self.panels:
+            self.push_state(panel)
+        print("PANELS: built " + ", ".join(
+            f"#{p.monitor_index}@{p.target_pos}" for p in self.panels), flush=True)
+
+    def _refresh_panel_positions(self):
+        display = Gdk.Display.get_default()
+        for panel in self.panels:
+            geom = display.get_monitor(panel.monitor_index).get_geometry()
+            panel.target_pos = (geom.x + PANEL_OFFSET_X, geom.y + PANEL_OFFSET_Y)
+
+    def _ensure_panels(self):
+        if Gdk.Display.get_default().get_n_monitors() != len(self.panels):
+            self._build_panels()
+        else:
+            self._refresh_panel_positions()
+
+    def _is_open(self):
+        return any(p.get_visible() for p in self.panels)
+
+    # ---------- shared UI state (applied to every panel) ----------
+
+    def now_playing_markup(self):
+        if not self.current_filepath:
+            return html.escape(self.tr("select_surah"), quote=False)
+        label = html.escape(self.label_for_path(self.current_filepath), quote=False)
+        markup = f"<b>{label}</b>"
+        if self.pending_restore_pos is not None:
+            markup += " " + html.escape(self.tr("loading"), quote=False)
+        return markup
+
+    def play_label_text(self):
+        return self.tr("pause") if self.is_playing else self.tr("play")
+
+    def push_state(self, panel):
+        panel.now_playing_label.set_markup(self.now_playing_markup())
+        panel.btn_play.set_label(self.play_label_text())
+        panel.btn_play.set_sensitive(self.ui_play_sensitive)
+        panel.time_label.set_text(self.ui_time_text)
+        panel.slider.set_range(0, self.slider_upper)
+        panel.slider.set_value(self.slider_value)
+        self._volume_syncing = True
+        try:
+            panel.volume_slider.set_value(self.ui_volume)
+        finally:
+            self._volume_syncing = False
+
+    def refresh_now_playing(self):
+        markup = self.now_playing_markup()
+        for p in self.panels:
+            p.now_playing_label.set_markup(markup)
+
+    def refresh_play_label(self):
+        text = self.play_label_text()
+        for p in self.panels:
+            p.btn_play.set_label(text)
+
+    def set_play_sensitive(self, flag):
+        self.ui_play_sensitive = flag
+        for p in self.panels:
+            p.btn_play.set_sensitive(flag)
+
+    def set_time_text(self, text):
+        self.ui_time_text = text
+        for p in self.panels:
+            p.time_label.set_text(text)
+
+    def set_slider_range(self, upper):
+        self.slider_upper = upper
+        for p in self.panels:
+            p.slider.set_range(0, upper)
+
+    def set_slider_value(self, value):
+        self.slider_value = value
+        for p in self.panels:
+            p.slider.set_value(value)
+
+    def set_volume_ui(self, value):
+        self.ui_volume = value
+        self._volume_syncing = True
+        try:
+            for p in self.panels:
+                p.volume_slider.set_value(value)
+        finally:
+            self._volume_syncing = False
+
+    # ---------- tray / signals ----------
+
+    def build_indicator_menu(self):
+        menu = Gtk.Menu()
+
+        self.mi_toggle = Gtk.MenuItem(label=self.tr("menu_toggle"))
+        self.mi_toggle.connect("activate", lambda w: self.toggle_window())
+        menu.append(self.mi_toggle)
+
+        self.mi_lang = Gtk.MenuItem(label=self.tr("menu_language"))
+        self.mi_lang.connect("activate", lambda w: self.request_language_toggle())
+        menu.append(self.mi_lang)
+
+        self.mi_quit = Gtk.MenuItem(label=self.tr("menu_quit"))
+        self.mi_quit.connect("activate", lambda w: self.on_quit())
+        menu.append(self.mi_quit)
+
+        menu.show_all()
+        return menu
+
+    def retranslate_menu(self):
+        self.mi_toggle.set_label(self.tr("menu_toggle"))
+        self.mi_lang.set_label(self.tr("menu_language"))
+        self.mi_quit.set_label(self.tr("menu_quit"))
+
+    def _on_toggle_signal(self):
+        self.toggle_window()
+        return GLib.SOURCE_CONTINUE
+
+    def _on_terminate_signal(self, sig):
+        print(f"SIGNAL: {signal.Signals(sig).name} received, saving state", flush=True)
+        try:
+            self.indicator.set_status(AppIndicator3.IndicatorStatus.PASSIVE)
+        except Exception:
+            pass
+        self.save_state()
+        Gtk.main_quit()
+        return GLib.SOURCE_REMOVE
+
+    def periodic_save(self):
+        self.save_state()
+        return True
+
+    # ---------- backdrop (click/scroll-outside catcher) ----------
+
+    def _create_backdrop(self):
+        self.backdrop = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        self.backdrop.set_decorated(False)
+        self.backdrop.set_skip_taskbar_hint(True)
+        self.backdrop.set_skip_pager_hint(True)
+        self.backdrop.set_keep_above(True)
+        self.backdrop.set_accept_focus(False)
+        self.backdrop.set_can_focus(False)
+        self.backdrop.set_type_hint(Gdk.WindowTypeHint.DOCK)
+
+        screen = Gdk.Screen.get_default()
+        self.compositing_available = bool(screen.is_composited())
+        if HAVE_CAIRO and self.compositing_available:
+            visual = screen.get_rgba_visual()
+            if visual:
+                self.backdrop.set_visual(visual)
+            self.backdrop.set_app_paintable(True)
+            self.backdrop.connect("draw", self._draw_transparent)
+        else:
+            print(f"WARNING: no transparency (cairo={HAVE_CAIRO}, "
+                  f"composited={self.compositing_available}); "
+                  f"backdrop will be visible, not invisible", flush=True)
+
+        self.backdrop.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.SCROLL_MASK
+            | Gdk.EventMask.SMOOTH_SCROLL_MASK
+        )
+        self.backdrop.connect("button-press-event", self.on_backdrop_click)
+        self.backdrop.connect("scroll-event", self.on_backdrop_scroll)
+
+    def _draw_transparent(self, widget, cr):
+        cr.save()
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.paint()
+        cr.restore()
+        return False
+
+    def on_backdrop_scroll(self, widget, event):
+        print("CLOSE: backdrop scroll", flush=True)
+        self.close_popup()
+        return True
+
+    def on_backdrop_click(self, widget, event):
+        inside = False
+        for p in self.panels:
+            if not p.get_visible():
+                continue
+            px, py = p.get_position()
+            pw, ph = p.get_size()
+            if px <= event.x_root <= px + pw and py <= event.y_root <= py + ph:
+                inside = True
+                break
+        print(f"BACKDROP CLICK at ({event.x_root:.0f},{event.y_root:.0f}) inside={inside}", flush=True)
+        if inside:
+            return True
+        self.close_popup()
+        return True
+
+    def _carve_popup_hole(self):
+        # Remove every popup's rectangle from the backdrop's input region so
+        # clicks over a popup pass through the backdrop to that popup.
+        if not HAVE_CAIRO:
+            return False
+        try:
+            bwin = self.backdrop.get_window()
+            if bwin is None or not self._is_open():
+                return False
+            bx, by = self._backdrop_origin
+            bw, bh = self._backdrop_size
+            region = cairo.Region(cairo.RectangleInt(0, 0, bw, bh))
+            holes = []
+            for p in self.panels:
+                if not p.get_visible():
+                    continue
+                px, py = p.target_pos
+                pw, ph = p.get_size()
+                region.subtract(cairo.Region(cairo.RectangleInt(px - bx, py - by, pw, ph)))
+                holes.append(f"({px - bx},{py - by}) {pw}x{ph}")
+            bwin.input_shape_combine_region(region, 0, 0)
+            print(f"CARVE: {len(holes)} hole(s) in {bw}x{bh} backdrop: " + "; ".join(holes), flush=True)
+        except Exception:
+            print("ERROR in _carve_popup_hole:", flush=True)
+            traceback.print_exc()
+        return False
+
+    def _screen_bounds(self):
+        display = Gdk.Display.get_default()
+        n = display.get_n_monitors()
+        min_x = min_y = max_x = max_y = None
+        for i in range(n):
+            geom = display.get_monitor(i).get_geometry()
+            x0, y0 = geom.x, geom.y
+            x1, y1 = geom.x + geom.width, geom.y + geom.height
+            min_x = x0 if min_x is None else min(min_x, x0)
+            min_y = y0 if min_y is None else min(min_y, y0)
+            max_x = x1 if max_x is None else max(max_x, x1)
+            max_y = y1 if max_y is None else max(max_y, y1)
+        if min_x is None:
+            return 0, 0, 1920, 1080
+        return min_x, min_y, max_x - min_x, max_y - min_y
+
+    def apply_css(self):
+        css_provider = Gtk.CssProvider()
+        css = """
+        window {
+            background-color: #242424;
+            border: 1px solid #3d3d3d;
+            border-radius: 12px;
+        }
+        .player-card {
+            background-color: #2e2e2e;
+            border-radius: 8px;
+            padding: 8px;
+        }
+        .time-label {
+            font-size: 11px;
+            color: #aaaaaa;
+        }
+        .surah-ar {
+            font-family: "Noto Naskh Arabic", "Amiri", "DejaVu Sans", sans-serif;
+            font-size: 15px;
+        }
+        """
+        css_provider.load_from_data(css.encode())
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            css_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+    # ---------- open / close ----------
+
+    def toggle_window(self):
+        if self._is_open():
+            self.close_popup()
+        else:
+            self.open_popup()
+
+    def open_popup(self):
+        self._ensure_panels()
+
+        x, y, w, h = self._screen_bounds()
+        self.backdrop.resize(w, h)
+        self.backdrop.move(x, y)
+        self.backdrop.show_all()
+
+        # Primary monitor's panel last, so it ends up with keyboard focus.
+        order = [i for i in range(len(self.panels)) if i != self.primary_index]
+        order.append(self.primary_index)
+        for i in order:
+            panel = self.panels[i]
+            panel.show_all()
+            panel.move(*panel.target_pos)
+            panel.present_with_time(Gdk.CURRENT_TIME)
+            gwin = panel.get_window()
+            if gwin:
+                gwin.raise_()
+        self.panels[self.primary_index].grab_focus()
+
+        self._backdrop_origin = (x, y)
+        self._backdrop_size = (w, h)
+        self._carve_popup_hole()
+        GLib.timeout_add(150, self._carve_popup_hole)
+
+        print(f"OPEN: {len(self.panels)} panel(s), composited={self.compositing_available}", flush=True)
+
+    def close_popup(self):
+        self.save_state()
+        for p in self.panels:
+            p.hide()
+        self.backdrop.hide()
+
+    # ---------- playback ----------
+
+    def play_file(self, filepath):
+        self.save_state()
+        self.pending_restore_pos = None
+        self.player.set_state(Gst.State.NULL)
+        self.current_filepath = filepath
+        self.player.set_property("uri", path_to_uri(filepath))
+        self.player.set_state(Gst.State.PLAYING)
+        self.is_playing = True
+        self.refresh_play_label()
+        self.refresh_now_playing()
+
+    def toggle_play_pause(self, widget):
+        if not self.current_filepath:
+            return
+        if self.pending_restore_pos is not None:
+            return
+
+        if not self.is_playing:
+            self.player.set_state(Gst.State.PLAYING)
+            self.is_playing = True
+            self.refresh_play_label()
+        else:
+            self.player.set_state(Gst.State.PAUSED)
+            self.is_playing = False
+            self.refresh_play_label()
+            self.save_state()
+
+    def stop_audio(self, widget=None):
+        self.save_state()
+        self.pending_restore_pos = None
+        self.player.set_state(Gst.State.NULL)
+        self.is_playing = False
+        self.current_filepath = None
+        self.refresh_play_label()
+        self.set_play_sensitive(True)
+        self.set_slider_value(0)
+        self.set_time_text("00:00 / 00:00")
+        self.refresh_now_playing()
+
+    def on_row_activated(self, listbox, row):
+        if hasattr(row, 'filepath'):
+            for p in self.panels:
+                p.select_filepath(row.filepath)
+            self.play_file(row.filepath)
+
+    # ---------- volume ----------
+
+    def on_volume_changed(self, widget, panel):
+        if self._volume_syncing:
+            return
+        value = widget.get_value()
+        self.player.set_property("volume", value / 100.0)
+        self.ui_volume = value
+        self._volume_syncing = True
+        try:
+            for p in self.panels:
+                if p is not panel:
+                    p.volume_slider.set_value(value)
+        finally:
+            self._volume_syncing = False
+        self.save_state()
+
+    # ---------- seek slider ----------
+
+    def on_slider_press(self, widget, event, panel):
+        self.is_user_dragging = True
+        self.drag_panel = panel
+        self.drag_start_time = time.time()
+        self.pending_seek_val = widget.get_value()
+        return False
+
+    def on_slider_value_changed(self, widget, panel):
+        if not self.is_user_dragging or panel is not self.drag_panel:
+            return
+        val = widget.get_value()
+        self.pending_seek_val = val
+        try:
+            ret_dur, dur_ns = self.player.query_duration(Gst.Format.TIME)
+            if ret_dur and dur_ns > 0:
+                dur_sec = dur_ns / Gst.SECOND
+                self.set_time_text(f"{self.format_time(val)} / {self.format_time(dur_sec)}")
+        except Exception:
+            print("ERROR in on_slider_value_changed:", flush=True)
+            traceback.print_exc()
+
+    def on_slider_release(self, widget, event, panel):
+        val = self.pending_seek_val if self.pending_seek_val is not None else widget.get_value()
+        try:
+            if self.current_filepath:
+                target_ns = int(val * Gst.SECOND)
+
+                _, state, _ = self.player.get_state(0)
+                if state in (Gst.State.NULL, Gst.State.READY):
+                    self.player.set_property("uri", path_to_uri(self.current_filepath))
+                    self.player.set_state(Gst.State.PAUSED)
+
+                seek_ok = self.player.seek_simple(
+                    Gst.Format.TIME,
+                    Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+                    target_ns
+                )
+                if not seek_ok:
+                    print(f"WARNING: seek_simple returned False for target {val:.2f}s", flush=True)
+
+                self.seek_cooldown = time.time() + 3.0
+                self.pending_seek_val = None
+        except Exception:
+            print("ERROR in on_slider_release:", flush=True)
+            traceback.print_exc()
+        finally:
+            self.is_user_dragging = False
+            self.drag_panel = None
+        self.set_slider_value(val)
+        return False
+
+    # ---------- restore / EOS ----------
+
+    def _perform_restore_seek(self, pos_sec):
+        try:
+            target_ns = int(pos_sec * Gst.SECOND)
+            seek_ok = self.player.seek_simple(
+                Gst.Format.TIME,
+                Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+                target_ns
+            )
+            if seek_ok:
+                print(f"RESTORE: seeked to {pos_sec:.2f}s", flush=True)
+            else:
+                print(f"WARNING: restore seek_simple returned False for {pos_sec:.2f}s", flush=True)
+
+            self.refresh_now_playing()
+            self.seek_cooldown = time.time() + 1.0
+
+            ret_dur, dur_ns = self.player.query_duration(Gst.Format.TIME)
+            if ret_dur and dur_ns > 0:
+                dur_sec = dur_ns / Gst.SECOND
+                self.set_slider_range(dur_sec)
+                self.set_slider_value(pos_sec)
+                self.set_time_text(f"{self.format_time(pos_sec)} / {self.format_time(dur_sec)}")
+            else:
+                print("INFO: duration not ready yet, letting the regular poll fill it in", flush=True)
+                self.set_slider_value(pos_sec)
+                self.set_time_text(f"{self.format_time(pos_sec)} / --:--")
+        except Exception:
+            print("ERROR in restore seek:", flush=True)
+            traceback.print_exc()
+        finally:
+            self.set_play_sensitive(True)
+
+    def on_async_done(self, bus, message):
+        if self.pending_restore_pos is not None:
+            pos_sec = self.pending_restore_pos
+            self.pending_restore_pos = None
+            self._perform_restore_seek(pos_sec)
+            return
+        self.seek_cooldown = 0
+
+    def _restore_watchdog(self, expected_pos):
+        if self.pending_restore_pos is not None:
+            print("WATCHDOG: async-done never fired, forcing restore seek", flush=True)
+            self.pending_restore_pos = None
+            self._perform_restore_seek(expected_pos)
+        return False
+
+    def on_eos(self, bus, message):
+        GLib.idle_add(self.play_next_surah)
+
+    def play_next_surah(self):
+        if not self.current_filepath:
+            return False
+
+        current = None
+        for i, (filepath, idx) in enumerate(self.surahs):
+            if filepath == self.current_filepath:
+                current = i
+                break
+
+        if current is not None and current + 1 < len(self.surahs):
+            next_filepath = self.surahs[current + 1][0]
+            for p in self.panels:
+                p.select_filepath(next_filepath)
+            self.play_file(next_filepath)
+        else:
+            self.stop_audio()
+        return False
+
+    def format_time(self, seconds):
+        m, s = divmod(int(seconds), 60)
+        h, m = divmod(m, 60)
+        if h > 0:
+            return f"{h:02d}:{m:02d}:{s:02d}"
+        return f"{m:02d}:{s:02d}"
+
+    def update_slider(self):
+        try:
+            if self.is_user_dragging and (time.time() - self.drag_start_time) > 3:
+                print("WATCHDOG: force-clearing stuck drag flag", flush=True)
+                self.is_user_dragging = False
+                self.drag_panel = None
+
+            if self.is_user_dragging or time.time() < self.seek_cooldown:
+                return True
+            if self.pending_restore_pos is not None:
+                return True
+
+            if self.is_playing or self.current_filepath:
+                ret_dur, dur_ns = self.player.query_duration(Gst.Format.TIME)
+                ret_pos, pos_ns = self.player.query_position(Gst.Format.TIME)
+
+                if ret_dur and dur_ns > 0:
+                    dur_sec = dur_ns / Gst.SECOND
+                    if self.slider_upper != dur_sec:
+                        self.set_slider_range(dur_sec)
+
+                    if ret_pos and pos_ns >= 0:
+                        pos_sec = pos_ns / Gst.SECOND
+                        self.set_slider_value(pos_sec)
+                        self.set_time_text(f"{self.format_time(pos_sec)} / {self.format_time(dur_sec)}")
+        except Exception:
+            print("ERROR in update_slider:", flush=True)
+            traceback.print_exc()
+        return True
+
+    # ---------- persistence ----------
+
+    def save_state(self):
+        if not self.current_filepath:
+            return
+
+        pos_sec = 0
+        try:
+            ret_pos, pos_ns = self.player.query_position(Gst.Format.TIME)
+            if ret_pos and pos_ns >= 0:
+                pos_sec = pos_ns / Gst.SECOND
+        except Exception:
+            pos_sec = self.slider_value
+
+        state = {
+            "filepath": self.current_filepath,
+            "position": pos_sec,
+            "volume": self.player.get_property("volume")
+        }
+
+        try:
+            os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+            with open(STATE_PATH, "w", encoding="utf-8") as f:
+                json.dump(state, f)
+        except OSError:
+            pass
+
+    def load_saved_state(self):
+        state = {}
+        try:
+            with open(STATE_PATH, encoding="utf-8") as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            pass
+        if not isinstance(state, dict):
+            state = {}
+
+        try:
+            volume = min(max(float(state.get("volume", 1.0)), 0.0), 1.0)
+        except (TypeError, ValueError):
+            volume = 1.0
+        self.player.set_property("volume", volume)
+        self.set_volume_ui(volume * 100)
+
+        filepath = state.get("filepath")
+        if not (filepath and os.path.exists(filepath)):
+            return
+        try:
+            pos_sec = float(state.get("position", 0))
+        except (TypeError, ValueError):
+            pos_sec = 0.0
+
+        try:
+            self.current_filepath = filepath
+            self.set_play_sensitive(False)
+            self.player.set_property("uri", path_to_uri(filepath))
+            self.pending_restore_pos = pos_sec
+            self.refresh_now_playing()
+            self.player.set_state(Gst.State.PAUSED)
+            GLib.timeout_add(2000, self._restore_watchdog, pos_sec)
+        except Exception:
+            print("ERROR in load_saved_state:", flush=True)
+            traceback.print_exc()
+
+    def on_quit(self):
+        try:
+            self.indicator.set_status(AppIndicator3.IndicatorStatus.PASSIVE)
+        except Exception:
+            pass
+        self.backdrop.hide()
+        self.save_state()
+        Gtk.main_quit()
+
+
+if __name__ == "__main__":
+    app = QuranPlayer()
+    Gtk.main()

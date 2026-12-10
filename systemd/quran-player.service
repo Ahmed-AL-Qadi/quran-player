@@ -1,0 +1,15 @@
+[Unit]
+Description=Quran Top Bar Player
+After=graphical-session.target
+
+[Service]
+# Short delay so the tray extension is ready before the icon registers
+ExecStartPre=/usr/bin/sleep 5
+ExecStart=%h/.local/bin/quran-player
+Restart=on-failure
+RestartSec=2
+StandardOutput=append:%h/.local/share/quran-player.log
+StandardError=append:%h/.local/share/quran-player.log
+
+[Install]
+WantedBy=graphical-session.target
