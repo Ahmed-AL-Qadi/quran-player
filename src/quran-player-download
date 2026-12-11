@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Download a Quran recitation for Quran Player from mp3quran.net.
+
+Default: Mohammed Siddiq Al-Minshawi, Hafs, Murattal.
+Nothing is bundled with Quran Player: the files go straight from that site to
+your computer. Running it again resumes partial files and skips finished ones.
+"""
+import argparse
+import http.client
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+API_URL = "https://www.mp3quran.net/api/v3/reciters?language=eng"
+USER_AGENT = "quran-player-downloader/1.0 (+https://github.com/Ahmed-AL-Qadi/quran-player)"
+CONFIG_PATH = os.path.expanduser("~/.config/quran-player/config.json")
+DEFAULT_AUDIO_DIR = os.path.expanduser("~/.local/share/quran-player/audio")
+TIMEOUT = 30
+RETRIES = 4
+MIN_AUDIO_BYTES = 10000
+ENGLISH_ONLY = False
+
+
+def say(en, ar=None):
+    print(en)
+    if ar and not ENGLISH_ONLY:
+        try:
+            print(ar)
+        except UnicodeEncodeError:
+            pass
+
+
+def human(n):
+    n = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return "%d B" % n if unit == "B" else "%.1f %s" % (n, unit)
+        n /= 1024
+
+
+def norm(text):
+    return re.sub(r"[^a-z0-9\u0600-\u06ff]", "", str(text).lower())
+
+
+def configured_audio_dir():
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            value = json.load(f).get("audio_dir")
+        if value:
+            return os.path.expanduser(str(value))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return DEFAULT_AUDIO_DIR
+
+
+def fetch(url, method="GET", headers=None):
+    request = urllib.request.Request(
+        url, method=method, headers=dict({"User-Agent": USER_AGENT}, **(headers or {})))
+    return urllib.request.urlopen(request, timeout=TIMEOUT)
+
+
+def load_catalog():
+    with fetch(API_URL) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def has_all_surahs(moshaf):
+    try:
+        return int(moshaf.get("surah_total", 0)) >= 114
+    except (TypeError, ValueError):
+        return False
+
+
+def default_candidates(catalog):
+    found = []
+    for reciter in catalog.get("reciters", []):
+        name = norm(reciter.get("name", ""))
+        if "minshawi" not in name or "siddiq" not in name:
+            continue
+        for moshaf in reciter.get("moshaf", []):
+            mname = norm(moshaf.get("name", ""))
+            if "murattal" in mname and "hafs" in mname and has_all_surahs(moshaf):
+                found.append((reciter, moshaf))
+    return found
+
+
+def search_candidates(catalog, query):
+    query = norm(query)
+    found = []
+    for reciter in catalog.get("reciters", []):
+        if query and query in norm(reciter.get("name", "")):
+            for moshaf in reciter.get("moshaf", []):
+                if has_all_surahs(moshaf):
+                    found.append((reciter, moshaf))
+    return found
+
+
+def choose(cands, interactive):
+    if len(cands) == 1 or not interactive:
+        if len(cands) > 1:
+            print("Several matches; using the first one (run in a terminal to choose).")
+        return cands[0]
+    for i, (reciter, moshaf) in enumerate(cands, 1):
+        print("  %d. %s - %s" % (i, reciter.get("name"), moshaf.get("name")))
+    while True:
+        try:
+            raw = input("Choose a number: ").strip()
+        except EOFError:
+            return cands[0]
+        if raw.isdigit() and 1 <= int(raw) <= len(cands):
+            return cands[int(raw) - 1]
+
+
+def remote_size(url):
+    """Size in bytes, 0 if the server does not say, None if unreachable."""
+    try:
+        with fetch(url, method="HEAD") as resp:
+            length = resp.headers.get("Content-Length")
+            return int(length) if length and length.isdigit() else 0
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+
+
+def is_valid_audio(path):
+    try:
+        if os.path.getsize(path) < MIN_AUDIO_BYTES:
+            return False
+        with open(path, "rb") as f:
+            head = f.read(64).lstrip().lower()
+    except OSError:
+        return False
+    return not (head.startswith(b"<") or head.startswith(b"{"))
+
+
+def show(index, total, name, done, size):
+    pct = "%3d%%" % (done * 100 // size) if size else "  ?%"
+    sys.stdout.write("\r[%3d/%d] %s  %s  %s " % (index, total, name, pct, human(done)))
+    sys.stdout.flush()
+
+
+def finish(index, total, name, done, tty):
+    line = "[%3d/%d] %s  done  %s" % (index, total, name, human(done))
+    print(("\r" + line + "        ") if tty else line)
+
+
+def download_one(url, dest, index, total, tty):
+    part = dest + ".part"
+    name = os.path.basename(dest)
+    for attempt in range(1, RETRIES + 1):
+        try:
+            offset = os.path.getsize(part) if os.path.exists(part) else 0
+            headers = {"Range": "bytes=%d-" % offset} if offset else {}
+            try:
+                resp = fetch(url, headers=headers)
+            except urllib.error.HTTPError as err:
+                if err.code == 416 and offset:  # the .part file is already complete
+                    if is_valid_audio(part):
+                        os.replace(part, dest)
+                        return True
+                    os.remove(part)
+                    continue
+                raise
+            with resp:
+                length = int(resp.headers.get("Content-Length") or 0)
+                if getattr(resp, "status", 200) == 206:
+                    mode, done = "ab", offset
+                    size = offset + length if length else 0
+                else:  # the server ignored the Range header: start over
+                    mode, done, size = "wb", 0, length
+                last = 0.0
+                with open(part, mode) as out:
+                    while True:
+                        chunk = resp.read(262144)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        done += len(chunk)
+                        now = time.monotonic()
+                        if tty and now - last > 0.25:
+                            last = now
+                            show(index, total, name, done, size)
+            if size and done < size:
+                raise OSError("connection closed early (%d of %d bytes)" % (done, size))
+            if not is_valid_audio(part):
+                os.remove(part)
+                raise OSError("the server did not return an audio file")
+            os.replace(part, dest)
+            finish(index, total, name, done, tty)
+            return True
+        except urllib.error.HTTPError as err:
+            if err.code in (403, 404, 410):
+                print("\n  %s: HTTP %d, giving up on this file" % (name, err.code))
+                return False
+            problem = "HTTP %d" % err.code
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as err:
+            problem = str(err)
+        print("\n  %s: %s (attempt %d of %d)" % (name, problem, attempt, RETRIES))
+        time.sleep(min(2 ** attempt, 15))
+    return False
+
+
+def confirm(prompt, assume_yes):
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        return False
+    try:
+        reply = input(prompt + " [Y/n] ").strip().lower()
+    except EOFError:
+        return False
+    return reply in ("", "y", "yes", "نعم")
+
+
+def restart_player():
+    if shutil.which("systemctl"):
+        try:
+            subprocess.run(["systemctl", "--user", "try-restart", "quran-player.service"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    say("If the player is already open, restart it to load the new files.",
+        "إن كان المشغّل مفتوحًا فأعد تشغيله لتظهر الملفات الجديدة.")
+
+
+def parse_only(spec):
+    numbers = set()
+    try:
+        for part in spec.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            if "-" in part:
+                first, last = part.split("-", 1)
+                numbers.update(range(int(first), int(last) + 1))
+            else:
+                numbers.add(int(part))
+    except ValueError:
+        raise argparse.ArgumentTypeError("use numbers like 1,18,112-114")
+    if not numbers or any(n < 1 or n > 114 for n in numbers):
+        raise argparse.ArgumentTypeError("surah numbers must be between 1 and 114")
+    return sorted(numbers)
+
+
+def main():
+    global ENGLISH_ONLY
+    parser = argparse.ArgumentParser(
+        description="Download a Quran recitation for Quran Player (default: Minshawi, Murattal).")
+    parser.add_argument("--dir", help="audio folder (default: audio_dir from config.json)")
+    parser.add_argument("--search", metavar="NAME",
+                        help="use another reciter listed on mp3quran.net (English name, e.g. alafasy)")
+    parser.add_argument("--only", type=parse_only, metavar="LIST",
+                        help="only these surahs, e.g. 1,18,112-114")
+    parser.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
+    parser.add_argument("--dry-run", action="store_true", help="show what would be downloaded and stop")
+    parser.add_argument("--no-restart", action="store_true", help="do not restart the player afterwards")
+    parser.add_argument("--english-only", action="store_true", help="do not print the Arabic lines")
+    args = parser.parse_args()
+    ENGLISH_ONLY = args.english_only
+
+    say("Source: mp3quran.net (public API). Files are downloaded straight from that site to your "
+        "computer for personal listening; nothing is bundled with Quran Player.",
+        "المصدر: موقع mp3quran.net (واجهته العامة). تُنزَّل الملفات مباشرة من الموقع إلى جهازك "
+        "للاستماع الشخصي، ولا يتضمن المشروع أي تسجيلات.")
+    say("The recordings belong to their reciters and publishers - please read the site's terms.",
+        "التسجيلات ملك لقرّائها وناشريها، فيُرجى الاطلاع على شروط الموقع.")
+
+    audio_dir = os.path.expanduser(args.dir) if args.dir else configured_audio_dir()
+    try:
+        catalog = load_catalog()
+    except (OSError, ValueError, http.client.HTTPException) as err:
+        say("Could not read the mp3quran.net catalogue: %s" % err,
+            "تعذّرت قراءة فهرس mp3quran.net. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.")
+        return 1
+
+    cands = search_candidates(catalog, args.search) if args.search else default_candidates(catalog)
+    if not cands:
+        say("No matching complete recitation found in the catalogue (names may have changed). "
+            "Try: quran-player-download --search minshawi",
+            "لم يُعثر على تلاوة كاملة مطابقة في الفهرس. جرّب: quran-player-download --search minshawi")
+        return 1
+    if len(cands) > 30:
+        say("%d matches; please use a more specific name with --search." % len(cands))
+        return 1
+    reciter, moshaf = choose(cands, sys.stdin.isatty())
+    server = str(moshaf.get("server", ""))
+    if not server.startswith("http"):
+        say("The catalogue entry has no usable server address.")
+        return 1
+    if not server.endswith("/"):
+        server += "/"
+    say("Recitation: %s - %s" % (reciter.get("name"), moshaf.get("name")))
+
+    wanted = args.only or list(range(1, 115))
+    urls = {n: "%s%03d.mp3" % (server, n) for n in wanted}
+    try:
+        os.makedirs(audio_dir, exist_ok=True)
+    except OSError as err:
+        say("Cannot create %s: %s" % (audio_dir, err))
+        return 1
+    todo = [n for n in wanted if not is_valid_audio(os.path.join(audio_dir, "%03d.mp3" % n))]
+    if not todo:
+        say("All requested files are already in %s" % audio_dir,
+            "جميع الملفات المطلوبة موجودة في: %s" % audio_dir)
+        return 0
+
+    if remote_size(urls[todo[0]]) is None:
+        say("Could not reach %s" % urls[todo[0]],
+            "تعذّر الوصول إلى أول ملف. قد يكون عنوان الخادم تغيّر أو لا يوجد اتصال.")
+        return 1
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        sizes = list(pool.map(remote_size, [urls[n] for n in todo]))
+    known = [s for s in sizes if s]
+    total_bytes = sum(known)
+    unknown = len(sizes) - len(known)
+    free = shutil.disk_usage(audio_dir).free
+    say("To download: %d file(s), about %s%s. Free space in %s: %s." % (
+        len(todo), human(total_bytes),
+        " (+%d of unknown size)" % unknown if unknown else "", audio_dir, human(free)),
+        "سيُنزَّل %d ملفًا، بحجم يقارب %s. المساحة الحرة: %s." % (len(todo), human(total_bytes), human(free)))
+    if args.dry_run:
+        return 0
+    if total_bytes > free * 0.95:
+        say("Not enough free disk space.", "لا توجد مساحة كافية على القرص.")
+        return 1
+    if not confirm("Download now? / التنزيل الآن؟", args.yes):
+        say("Cancelled. Run quran-player-download whenever you want it.",
+            "أُلغي التنزيل. نفّذ الأمر quran-player-download متى شئت.")
+        return 3
+
+    tty = sys.stdout.isatty()
+    failed = []
+    try:
+        for i, n in enumerate(todo, 1):
+            dest = os.path.join(audio_dir, "%03d.mp3" % n)
+            if not download_one(urls[n], dest, i, len(todo), tty):
+                failed.append(n)
+    except KeyboardInterrupt:
+        print("\nInterrupted. Run the command again to resume.")
+        return 130
+
+    if failed:
+        say("Failed: %s. Run the command again to retry." % ", ".join("%03d" % n for n in failed),
+            "تعذّر تنزيل بعض الملفات، أعد تشغيل الأمر للمحاولة مجددًا.")
+    else:
+        say("Done. Files are in %s" % audio_dir, "تم التنزيل. الملفات في: %s" % audio_dir)
+    if args.dir and os.path.abspath(audio_dir) != os.path.abspath(configured_audio_dir()):
+        say("Note: the player reads audio_dir from ~/.config/quran-player/config.json.",
+            "ملاحظة: يقرأ المشغّل مجلد الصوتيات من الملف ~/.config/quran-player/config.json.")
+    if not args.no_restart and len(failed) < len(todo):
+        restart_player()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

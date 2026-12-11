@@ -22,28 +22,39 @@ The interface starts in your system language (Arabic if the locale starts with `
 
 In Arabic mode the layout is mirrored right-to-left, and surah names are shown with tashkeel and Arabic-Indic numerals (١، ٢، ٣…). In English mode they use transliterated names and Western numerals. The seek bar and the time display (`39:35 / 54:08`) are always left-to-right.
 
+## Supported systems
+
+- **Tested:** Fedora Workstation 44 (GNOME, Wayland session, three monitors).
+- **Installer support (best effort, untested):** Fedora / RHEL family (`dnf`); Debian, Ubuntu, Linux Mint, Pop!_OS and derivatives (`apt`); Arch, Manjaro, EndeavourOS (`pacman`); openSUSE (`zypper`). On any other distribution the installer tells you what to install by hand, see [INSTALL.md](INSTALL.md).
+- **Desktops:** the tray icon uses the AppIndicator / StatusNotifier protocol. GNOME needs the AppIndicator extension (the installer offers it). KDE Plasma, Cinnamon, XFCE (with its status-notifier plugin) and other StatusNotifier desktops should work but are untested.
+- **Autostart:** a systemd user service when available, otherwise an XDG autostart entry, so distributions without systemd work too.
+
 ## Requirements
 
-- GNOME with the AppIndicator extension (`appindicatorsupport@rgcjonas.gmail.com`)
-- Python 3 with PyGObject, GTK 3, GStreamer and pycairo
-- A systemd user session (for autostart and restart-on-crash)
+The installer checks for these and can install them for you:
 
-Developed and used on Fedora (GNOME, Wayland session running the app through XWayland) with three monitors. Not tested elsewhere.
+- Python 3 with PyGObject and pycairo
+- GTK 3, GStreamer (base and good plugins) and an MP3 decoder
+- The AppIndicator / Ayatana AppIndicator library, and on GNOME the AppIndicator shell extension
+- A graphical Linux session (X11, or Wayland with XWayland)
 
-## Audio files
+## Audio
 
-No recordings are included. Put your own files in the audio folder, with the surah number at the start of the file name:
+No recordings are included in this repository. The installer offers to download the **Mohammed Siddiq Al-Minshawi, Murattal (Hafs)** recitation from [mp3quran.net](https://www.mp3quran.net) straight to your computer (it asks first and shows the download size). Run it again any time:
 
-    001.mp3, 002.mp3, ... 114.mp3
-    (or 1.mp3 ... 114.mp3, or 001-anything.mp3)
+    quran-player-download                 # Minshawi, Murattal
+    quran-player-download --search NAME   # another reciter listed on mp3quran.net
+    quran-player-download --yes           # no questions
 
-Any format GStreamer can play works. Make sure you have the right to use the recordings you add.
+The recordings belong to their reciters and publishers; read the site's terms before use. To use your own files, put them in the audio folder named `001.mp3` ... `114.mp3` (any format GStreamer plays) and restart the player.
 
 ## Install
 
     git clone https://github.com/Ahmed-AL-Qadi/quran-player.git
     cd quran-player
     ./install.sh
+
+The installer checks the requirements (offering to install what is missing), sets up the player to start at login, and offers to download the recitation. Details and manual steps: [INSTALL.md](INSTALL.md).
 
 ## Configuration
 
