@@ -6,6 +6,22 @@ A small tray player for Quran recitation audio. The interface can be switched be
 
 مشغّل صغير لتلاوة القرآن الكريم يعمل من شريط GNOME العلوي، بواجهة يمكن التبديل فيها بين **العربية والإنجليزية**. الشرح الكامل بالعربية في [README.ar.md](README.ar.md).
 
+## Quick install (one line)
+
+Open a terminal, paste this line and press Enter:
+
+    curl -fsSL https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash
+
+No `curl`? Use `wget -qO- https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash` instead.
+
+It downloads the player, offers to install anything missing, sets it up to start at login, and offers to download the recitation. **New to the terminal?** Follow the step-by-step guide: [GETTING-STARTED.md](GETTING-STARTED.md). To read the scripts first, open [get.sh](get.sh) and [install.sh](install.sh).
+
+To update, run the same line again. To remove it:
+
+    curl -fsSL https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash -s -- uninstall
+
+The line installs the latest `main`. To pin a released version, put `QP_REF=v1.0.0` before `bash`.
+
 ## Features
 
 - Tray icon in the GNOME top bar; its menu shows or hides the player

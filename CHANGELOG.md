@@ -1,5 +1,15 @@
 # Changelog | سجل التغييرات
 
+## 1.1.0
+
+- One-line installer (`get.sh`) and beginner guides (GETTING-STARTED)
+- Applications-menu entry; launching the player again opens the running copy's popup
+- Fixed an Arabic message in the downloader
+
+- مثبّت بسطر واحد (`get.sh`) وأدلة للمبتدئين (GETTING-STARTED)
+- إضافة المشغّل إلى قائمة التطبيقات؛ وتشغيله مرة أخرى يُظهر نافذة النسخة العاملة
+- إصلاح رسالة عربية في أداة التنزيل
+
 ## 1.0.0
 
 - Tray player with a popup on every monitor, resume-where-you-left-off, seek and volume sliders, search by name or number

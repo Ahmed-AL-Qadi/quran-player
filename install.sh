@@ -335,6 +335,20 @@ fi
 mkdir -p "$BIN" "$CFG_DIR" "$DEFAULT_AUDIO" "$HOME/.local/share"
 install -m 755 "$HERE/src/quran-player" "$BIN/quran-player"
 install -m 755 "$HERE/src/quran-player-download" "$BIN/quran-player-download"
+install -d "$HOME/.local/share/applications"
+cat > "$HOME/.local/share/applications/quran-player.desktop" << LAUNCHER_EOF
+[Desktop Entry]
+Type=Application
+Name=Quran Player
+Name[ar]=مشغّل القرآن الكريم
+Comment=Quran recitation player
+Comment[ar]=مشغّل تلاوة القرآن الكريم
+Exec="$BIN/quran-player"
+Icon=audio-headphones
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=Quran;Koran;Recitation;Tilawa;القرآن;
+LAUNCHER_EOF
 if [ ! -f "$CFG_DIR/config.json" ]; then
   printf '{\n  "audio_dir": "%s"\n}\n' "$DEFAULT_AUDIO" > "$CFG_DIR/config.json"
 fi
@@ -400,4 +414,8 @@ case ":$PATH:" in
   *) say "Note: $BIN is not in your PATH; use the full path or add it to PATH." \
          "ملاحظة: المجلد $BIN ليس ضمن PATH؛ استخدم المسار الكامل أو أضفه إلى PATH." ;;
 esac
-say "No tray icon? See INSTALL.md (Troubleshooting)." "لا تظهر الأيقونة؟ راجع INSTALL.ar.md (حل المشكلات)."
+echo
+say "How to use: click the headphones icon in the top bar and choose Show / Hide Player. No icon? Search for 'Quran' in your applications menu and open Quran Player." \
+    "طريقة الاستخدام: انقر أيقونة السماعات في الشريط العلوي واختر «إظهار / إخفاء المشغّل». لا تظهر الأيقونة؟ ابحث عن «Quran» في قائمة التطبيقات وافتح Quran Player."
+say "Need help? See GETTING-STARTED.md and the Troubleshooting part of INSTALL.md." \
+    "تحتاج مساعدة؟ راجع GETTING-STARTED.ar.md وقسم حل المشكلات في INSTALL.ar.md."

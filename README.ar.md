@@ -4,6 +4,22 @@
 
 مشغّل صغير لتلاوة القرآن الكريم يعمل من أيقونة في شريط GNOME العلوي، بواجهة يمكن التبديل فيها بين **العربية والإنجليزية** في أي وقت.
 
+## التثبيت السريع (بسطر واحد)
+
+افتح الطرفية والصق هذا السطر ثم اضغط Enter:
+
+    curl -fsSL https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash
+
+لا يوجد `curl`؟ استخدم `wget -qO- https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash` بدلًا منه.
+
+ينزّل السطر المشغّل، ويعرض تثبيت أي ناقص، ويجعله يعمل عند تسجيل الدخول، ويعرض تنزيل التلاوة. **مبتدئ في الطرفية؟** اتبع الدليل المفصّل: [GETTING-STARTED.ar.md](GETTING-STARTED.ar.md). وللاطلاع على السكربتات قبل تشغيلها افتح [get.sh](get.sh) و[install.sh](install.sh).
+
+للتحديث أعد تشغيل السطر نفسه. وللإزالة:
+
+    curl -fsSL https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash -s -- uninstall
+
+يثبّت السطر أحدث نسخة من `main`. ولتثبيت إصدار محدد ضع `QP_REF=v1.0.0` قبل `bash`.
+
 ## المزايا
 
 - أيقونة في الشريط العلوي، ومن قائمتها تُظهر المشغّل أو تُخفيه

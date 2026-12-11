@@ -4,6 +4,12 @@
 
 ## Quick install
 
+One line (open a terminal and paste it):
+
+    curl -fsSL https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash
+
+Or from a copy of the repository:
+
     git clone https://github.com/Ahmed-AL-Qadi/quran-player.git
     cd quran-player
     ./install.sh

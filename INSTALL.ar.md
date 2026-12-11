@@ -4,6 +4,12 @@
 
 ## التثبيت السريع
 
+بسطر واحد (افتح الطرفية والصقه):
+
+    curl -fsSL https://raw.githubusercontent.com/Ahmed-AL-Qadi/quran-player/main/get.sh | bash
+
+أو من نسخة من المستودع:
+
     git clone https://github.com/Ahmed-AL-Qadi/quran-player.git
     cd quran-player
     ./install.sh

@@ -323,7 +323,7 @@ def main():
     say("To download: %d file(s), about %s%s. Free space in %s: %s." % (
         len(todo), human(total_bytes),
         " (+%d of unknown size)" % unknown if unknown else "", audio_dir, human(free)),
-        "سيُنزَّل %d ملفًا، بحجم يقارب %s. المساحة الحرة: %s." % (len(todo), human(total_bytes), human(free)))
+        "عدد الملفات: %d، والحجم التقريبي: %s، والمساحة الحرة: %s." % (len(todo), human(total_bytes), human(free)))
     if args.dry_run:
         return 0
     if total_bytes > free * 0.95:

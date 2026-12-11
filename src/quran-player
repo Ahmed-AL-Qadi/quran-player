@@ -1098,14 +1098,34 @@ def acquire_single_instance_lock():
     runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
     path = os.path.join(runtime, "quran-player-%d.lock" % os.getuid())
     try:
-        handle = open(path, "w")
+        handle = open(path, "a+")
     except OSError:
         return True  # cannot create a lock file; run anyway
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
+        _ask_running_instance_to_show(handle)
         return None
+    handle.seek(0)
+    handle.truncate()
+    handle.write(str(os.getpid()))
+    handle.flush()
     return handle
+
+
+def _ask_running_instance_to_show(handle):
+    # Launched again (for example from the applications menu) while already
+    # running: ask the running copy to toggle its popup instead of starting another.
+    try:
+        handle.seek(0)
+        pid = int(handle.read().strip() or 0)
+        if pid > 1 and pid != os.getpid():
+            with open("/proc/%d/cmdline" % pid, "rb") as f:
+                cmdline = f.read()
+            if b"quran-player" in cmdline:
+                os.kill(pid, signal.SIGUSR1)
+    except (OSError, ValueError):
+        pass
 
 
 if __name__ == "__main__":
