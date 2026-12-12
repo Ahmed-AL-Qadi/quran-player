@@ -39,7 +39,7 @@
 ## الأنظمة المدعومة
 
 - **مُختبَر:** Fedora Workstation 44 (بيئة GNOME، جلسة Wayland، ثلاث شاشات).
-- **يدعمها المثبّت:** Fedora ومشتقات RHEL (`dnf`)، وDebian وUbuntu وLinux Mint وPop!_OS ومشتقاتها (`apt`)، وArch وManjaro وEndeavourOS (`pacman`)، وopenSUSE (`zypper`). في حاويتين نظيفتين لـ Ubuntu 24.04 وArch Linux عمل المثبّت وبدأ المشغّل (دون واجهة حقيقية، على شاشة افتراضية). وفي openSUSE Tumbleweed ثُبّتت المتطلبات لكن فحص التشغيل لم يكن حاسمًا. أما الأيقونة والصوت وسطح المكتب الحقيقي فلم تُختبر إلا على Fedora، والمشتقات لم تُختبر. وفي أي توزيعة أخرى يخبرك المثبّت بما تثبّته يدويًا، انظر [INSTALL.ar.md](INSTALL.ar.md).
+- **يدعمها المثبّت:** Fedora ومشتقات RHEL (`dnf`)، وDebian وUbuntu وLinux Mint وPop!_OS ومشتقاتها (`apt`)، وArch وManjaro وEndeavourOS (`pacman`)، وopenSUSE (`zypper`). في حاويات نظيفة لـ Ubuntu 24.04 وArch Linux وopenSUSE Tumbleweed عمل المثبّت وبدأ المشغّل على شاشة افتراضية، وفُكّ ترميز ملفات التلاوة المنزّلة حتى نهايتها بواسطة GStreamer. أما الأيقونة والتشغيل المسموع وسطح المكتب الحقيقي فلم تُختبر إلا على Fedora، والمشتقات والإصدارات الأخرى لم تُختبر. وفي أي توزيعة أخرى يخبرك المثبّت بما تثبّته يدويًا، انظر [INSTALL.ar.md](INSTALL.ar.md).
 - **أسطح المكتب:** تعمل الأيقونة عبر بروتوكول AppIndicator / StatusNotifier. يحتاج GNOME إلى إضافة AppIndicator (يعرض المثبّت تثبيتها). أما KDE Plasma وCinnamon وXFCE (مع إضافة status notifier) وغيرها مما يدعم StatusNotifier فمن المفترض أن تعمل لكنها لم تُختبر.
 - **التشغيل التلقائي:** خدمة systemd للمستخدم إن وُجدت، وإلا ملف autostart من XDG، فتعمل التوزيعات بدون systemd أيضًا.
 
