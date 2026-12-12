@@ -41,7 +41,7 @@ In Arabic mode the layout is mirrored right-to-left, and surah names are shown w
 ## Supported systems
 
 - **Tested:** Fedora Workstation 44 (GNOME, Wayland session, three monitors).
-- **Installer support (best effort, untested):** Fedora / RHEL family (`dnf`); Debian, Ubuntu, Linux Mint, Pop!_OS and derivatives (`apt`); Arch, Manjaro, EndeavourOS (`pacman`); openSUSE (`zypper`). On any other distribution the installer tells you what to install by hand, see [INSTALL.md](INSTALL.md).
+- **Installer support:** Fedora / RHEL family (`dnf`); Debian, Ubuntu, Linux Mint, Pop!_OS and derivatives (`apt`); Arch, Manjaro, EndeavourOS (`pacman`); openSUSE (`zypper`). Installing the requirements was verified in clean Ubuntu 24.04, Arch Linux and openSUSE Tumbleweed containers; running the player on a real desktop there is untested, and so are derivatives. On any other distribution the installer tells you what to install by hand, see [INSTALL.md](INSTALL.md).
 - **Desktops:** the tray icon uses the AppIndicator / StatusNotifier protocol. GNOME needs the AppIndicator extension (the installer offers it). KDE Plasma, Cinnamon, XFCE (with its status-notifier plugin) and other StatusNotifier desktops should work but are untested.
 - **Autostart:** a systemd user service when available, otherwise an XDG autostart entry, so distributions without systemd work too.
 

@@ -39,7 +39,7 @@
 ## الأنظمة المدعومة
 
 - **مُختبَر:** Fedora Workstation 44 (بيئة GNOME، جلسة Wayland، ثلاث شاشات).
-- **يدعمها المثبّت (بأفضل جهد ودون اختبار):** Fedora ومشتقات RHEL (`dnf`)، وDebian وUbuntu وLinux Mint وPop!_OS ومشتقاتها (`apt`)، وArch وManjaro وEndeavourOS (`pacman`)، وopenSUSE (`zypper`). وفي أي توزيعة أخرى يخبرك المثبّت بما تثبّته يدويًا، انظر [INSTALL.ar.md](INSTALL.ar.md).
+- **يدعمها المثبّت:** Fedora ومشتقات RHEL (`dnf`)، وDebian وUbuntu وLinux Mint وPop!_OS ومشتقاتها (`apt`)، وArch وManjaro وEndeavourOS (`pacman`)، وopenSUSE (`zypper`). جُرّب تثبيت المتطلبات في حاويات نظيفة لـ Ubuntu 24.04 وArch Linux وopenSUSE Tumbleweed؛ أما تشغيل المشغّل على سطح مكتب حقيقي فيها فلم يُختبر، وكذلك المشتقات. وفي أي توزيعة أخرى يخبرك المثبّت بما تثبّته يدويًا، انظر [INSTALL.ar.md](INSTALL.ar.md).
 - **أسطح المكتب:** تعمل الأيقونة عبر بروتوكول AppIndicator / StatusNotifier. يحتاج GNOME إلى إضافة AppIndicator (يعرض المثبّت تثبيتها). أما KDE Plasma وCinnamon وXFCE (مع إضافة status notifier) وغيرها مما يدعم StatusNotifier فمن المفترض أن تعمل لكنها لم تُختبر.
 - **التشغيل التلقائي:** خدمة systemd للمستخدم إن وُجدت، وإلا ملف autostart من XDG، فتعمل التوزيعات بدون systemd أيضًا.
 

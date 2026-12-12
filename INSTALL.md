@@ -27,9 +27,9 @@ Options: `-y/--yes` (answer yes to everything), `--no-deps`, `--no-audio`, `--en
 | Family | Package manager | Status |
 | --- | --- | --- |
 | Fedora (and RHEL, Rocky, Alma) | `dnf` | Fedora Workstation 44 (GNOME) tested; the rest best effort |
-| Debian, Ubuntu, Linux Mint, Pop!_OS, elementary, Zorin, MX and derivatives | `apt` | package names from memory, untested |
-| Arch, Manjaro, EndeavourOS and derivatives | `pacman` | untested |
-| openSUSE Leap / Tumbleweed | `zypper` | untested |
+| Debian, Ubuntu, Linux Mint, Pop!_OS, elementary, Zorin, MX and derivatives | `apt` | requirements install verified in a clean Ubuntu 24.04 container; desktop use untested |
+| Arch, Manjaro, EndeavourOS and derivatives | `pacman` | requirements install verified in a clean Arch Linux container; desktop use untested |
+| openSUSE Leap / Tumbleweed | `zypper` | requirements install verified in a clean openSUSE Tumbleweed container; desktop use untested |
 | Any other Linux | manual | see "Other distributions" |
 
 Image-based systems (Silverblue, Kinoite, Bazzite and similar): layer the packages with `rpm-ostree` or run the installer inside a toolbox/distrobox. Not tested.

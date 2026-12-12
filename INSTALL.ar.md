@@ -27,9 +27,9 @@
 | العائلة | مدير الحزم | الحالة |
 | --- | --- | --- |
 | Fedora (وRHEL وRocky وAlma) | `dnf` | جُرّب Fedora Workstation 44 (GNOME)، والبقية بأفضل جهد |
-| Debian وUbuntu وLinux Mint وPop!_OS وelementary وZorin وMX ومشتقاتها | `apt` | أسماء الحزم من الذاكرة ولم تُختبر |
-| Arch وManjaro وEndeavourOS ومشتقاتها | `pacman` | لم تُختبر |
-| openSUSE Leap / Tumbleweed | `zypper` | لم تُختبر |
+| Debian وUbuntu وLinux Mint وPop!_OS وelementary وZorin وMX ومشتقاتها | `apt` | جُرّب تثبيت المتطلبات في حاوية Ubuntu 24.04 نظيفة؛ والاستخدام على سطح المكتب لم يُختبر |
+| Arch وManjaro وEndeavourOS ومشتقاتها | `pacman` | جُرّب تثبيت المتطلبات في حاوية Arch Linux نظيفة؛ والاستخدام على سطح المكتب لم يُختبر |
+| openSUSE Leap / Tumbleweed | `zypper` | جُرّب تثبيت المتطلبات في حاوية openSUSE Tumbleweed نظيفة؛ والاستخدام على سطح المكتب لم يُختبر |
 | أي توزيعة أخرى | يدويًا | انظر «توزيعات أخرى» |
 
 الأنظمة المعتمدة على الصور (Silverblue وKinoite وBazzite ونحوها): ثبّت الحزم بـ `rpm-ostree` أو شغّل المثبّت داخل toolbox/distrobox. لم تُختبر.
