@@ -1,5 +1,13 @@
 # Changelog | سجل التغييرات
 
+## 1.1.1
+
+- Installer: quieter output (package-manager output goes to ~/.local/share/quran-player-install.log, `--verbose` shows it); extra audio codecs are installed only when no MP3 decoder is found; non-interactive apt
+- Docs: download size (about 1.6 GB) and which systems were actually tested
+
+- المثبّت: مخرجات أهدأ (يُحفظ ناتج مدير الحزم في ~/.local/share/quran-player-install.log ويعرضه الخيار `--verbose`)؛ ولا تُثبَّت مفككات الصوت الإضافية إلا إن لم يوجد مفكك MP3؛ وapt غير تفاعلي
+- التوثيق: حجم التنزيل (نحو 1.6 جيجابايت) وبيان الأنظمة التي جُرّبت فعلًا
+
 ## 1.1.0
 
 - One-line installer (`get.sh`) and beginner guides (GETTING-STARTED)

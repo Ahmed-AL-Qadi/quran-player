@@ -20,16 +20,16 @@ The installer:
 2. installs the player to `~/.local/bin` and starts it at login (a systemd user service, or an XDG autostart entry on systems without one);
 3. offers to download the Minshawi Murattal recitation so it plays right away.
 
-Options: `-y/--yes` (answer yes to everything), `--no-deps`, `--no-audio`, `--english-only`. It is safe to run again after an update.
+Options: `-y/--yes` (answer yes to everything), `--no-deps`, `--no-audio`, `--english-only`, `--verbose` (show package-manager output; otherwise it is saved to `~/.local/share/quran-player-install.log`). It is safe to run again after an update.
 
 ## Supported systems
 
 | Family | Package manager | Status |
 | --- | --- | --- |
 | Fedora (and RHEL, Rocky, Alma) | `dnf` | Fedora Workstation 44 (GNOME) tested; the rest best effort |
-| Debian, Ubuntu, Linux Mint, Pop!_OS, elementary, Zorin, MX and derivatives | `apt` | requirements install verified in a clean Ubuntu 24.04 container; desktop use untested |
-| Arch, Manjaro, EndeavourOS and derivatives | `pacman` | requirements install verified in a clean Arch Linux container; desktop use untested |
-| openSUSE Leap / Tumbleweed | `zypper` | requirements install verified in a clean openSUSE Tumbleweed container; desktop use untested |
+| Debian, Ubuntu, Linux Mint, Pop!_OS, elementary, Zorin, MX and derivatives | `apt` | Ubuntu 24.04 container: installer ran and the player started headless; desktop use untested |
+| Arch, Manjaro, EndeavourOS and derivatives | `pacman` | Arch Linux container: installer ran and the player started headless; desktop use untested |
+| openSUSE Leap / Tumbleweed | `zypper` | requirements install verified in a clean openSUSE Tumbleweed container; start-up check inconclusive; desktop use untested |
 | Any other Linux | manual | see "Other distributions" |
 
 Image-based systems (Silverblue, Kinoite, Bazzite and similar): layer the packages with `rpm-ostree` or run the installer inside a toolbox/distrobox. Not tested.

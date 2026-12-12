@@ -16,6 +16,8 @@ ASSUME_YES=0
 SKIP_DEPS=0
 SKIP_AUDIO=0
 ENGLISH_ONLY=0
+VERBOSE=0
+PKG_LOG="$HOME/.local/share/quran-player-install.log"
 USE_SYSTEMD=0
 SUDO=""
 PM="none"
@@ -34,6 +36,7 @@ Usage: ./install.sh [options]
       --no-deps    do not try to install system packages
       --no-audio   do not offer to download a recitation
       --english-only   do not print the Arabic lines
+      --verbose    show the package manager's output (otherwise it is saved to a log file)
   -h, --help       show this help
 USAGE
 }
@@ -135,23 +138,45 @@ sys.exit(1 if problems else 0)
 PY
 }
 
+pm_supported() {
+  case "$PM" in dnf|apt-get|pacman|zypper) return 0 ;; *) return 1 ;; esac
+}
+
+pm_run() {  # run a package-manager command; quiet unless --verbose
+  if [ "$VERBOSE" -eq 1 ]; then
+    "$@"
+  else
+    "$@" >> "$PKG_LOG" 2>&1
+  fi
+}
+
 pm_install() {
   case "$PM" in
-    dnf)     $SUDO dnf install -y "$@" ;;
-    apt-get) $SUDO apt-get install -y "$@" ;;
-    pacman)  $SUDO pacman -S --needed --noconfirm "$@" ;;
-    zypper)  $SUDO zypper --non-interactive install "$@" ;;
+    dnf)     pm_run $SUDO dnf install -y "$@" ;;
+    apt-get) pm_run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+    pacman)  pm_run $SUDO pacman -S --needed --noconfirm "$@" ;;
+    zypper)  pm_run $SUDO zypper --non-interactive install "$@" ;;
     *) return 1 ;;
   esac
+}
+
+show_pkg_log_tail() {
+  if [ "$VERBOSE" -eq 0 ] && [ -s "$PKG_LOG" ]; then
+    echo "--- last lines of $PKG_LOG ---"
+    tail -n 15 "$PKG_LOG"
+    echo "--------------------------------"
+  fi
+  return 0
 }
 
 install_group() {  # install_group label pkg... (falls back to one package at a time)
   local label="$1" p
   shift
+  echo "  installing: $label (this can take a few minutes)..."
   if pm_install "$@"; then return 0; fi
-  echo "Installing '$label' as a group failed; trying packages one by one..."
+  echo "  '$label' as a group failed; trying packages one by one..."
   for p in "$@"; do
-    pm_install "$p" || echo "  skipped (not available): $p"
+    pm_install "$p" || echo "    skipped (not available): $p"
   done
   return 0
 }
@@ -159,43 +184,56 @@ install_group() {  # install_group label pkg... (falls back to one package at a 
 install_first() {  # install the first package in the list that works
   local p
   for p in "$@"; do
+    echo "  installing: $p ..."
     if pm_install "$p"; then return 0; fi
-    echo "  not available: $p"
+    echo "    not available: $p"
   done
   return 1
 }
 
 install_dependencies() {  # install_dependencies <need_core 0/1> <need_ext 0/1>
   local need_core="$1" need_ext="$2" ext_pkg="gnome-shell-extension-appindicator"
+  mkdir -p "$(dirname "$PKG_LOG")"
+  printf '\n=== %s ===\n' "$(date)" >> "$PKG_LOG"
+  if [ "$VERBOSE" -eq 0 ]; then
+    echo "Package manager output is saved to $PKG_LOG (use --verbose to see it)."
+  fi
   if [ "$need_core" -eq 1 ]; then
     case "$PM" in
       dnf)
         install_group core python3 python3-gobject python3-cairo gtk3 gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good
         install_first libappindicator-gtk3 libayatana-appindicator-gtk3 || true
-        install_group mp3 gstreamer1-plugins-ugly-free
         ;;
       apt-get)
-        $SUDO apt-get update || true
+        pm_run $SUDO apt-get update || true
         install_group core python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
         install_first gir1.2-ayatanaappindicator3-0.1 gir1.2-appindicator3-0.1 || true
-        install_group mp3 gstreamer1.0-plugins-ugly gstreamer1.0-libav
         ;;
       pacman)
         install_group core python python-gobject python-cairo gtk3 gstreamer gst-plugins-base gst-plugins-good
         install_first libayatana-appindicator libappindicator-gtk3 || true
-        install_group mp3 gst-plugins-ugly gst-libav
         ;;
       zypper)
         install_group core python3 python3-gobject python3-cairo typelib-1_0-Gtk-3_0 typelib-1_0-Gst-1_0 gstreamer-plugins-base gstreamer-plugins-good
         install_first typelib-1_0-AyatanaAppIndicator3-0_1 typelib-1_0-AppIndicator3-0_1 || true
-        install_group mp3 gstreamer-plugins-ugly gstreamer-plugins-libav
         ;;
     esac
   fi
   if [ "$need_ext" -eq 1 ]; then
-    if [ "$PM" = "apt-get" ]; then $SUDO apt-get update || true; fi
+    if [ "$PM" = "apt-get" ]; then pm_run $SUDO apt-get update || true; fi
     install_group gnome-tray "$ext_pkg"
   fi
+}
+
+install_mp3_codecs() {  # only used when no MP3 decoder is found
+  mkdir -p "$(dirname "$PKG_LOG")"
+  case "$PM" in
+    dnf)     install_group mp3 gstreamer1-plugins-ugly-free ;;
+    apt-get) pm_run $SUDO apt-get update || true
+             install_group mp3 gstreamer1.0-plugins-ugly gstreamer1.0-libav ;;
+    pacman)  install_group mp3 gst-plugins-ugly gst-libav ;;
+    zypper)  install_group mp3 gstreamer-plugins-ugly gstreamer-plugins-libav ;;
+  esac
 }
 
 manual_help() {
@@ -272,6 +310,7 @@ while [ $# -gt 0 ]; do
     --no-deps) SKIP_DEPS=1 ;;
     --no-audio) SKIP_AUDIO=1 ;;
     --english-only) ENGLISH_ONLY=1 ;;
+    --verbose) VERBOSE=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -321,17 +360,26 @@ if [ "$need_core" -eq 1 ] || [ "$need_ext" -eq 1 ]; then
   fi
   if [ "$deps_rc" -ne 0 ]; then
     printf '%s\n' "$deps_out"
+    show_pkg_log_tail
     manual_help
     exit 1
   fi
 fi
-if [[ "$deps_out" == *WARNING* ]]; then
-  printf '%s\n' "$deps_out" | grep '^WARNING' || true
-  say "If MP3 files do not play, install your distro's GStreamer 'ugly' and 'libav' plugins (see INSTALL.md)." \
-      "إن لم تعمل ملفات MP3 فثبّت إضافات GStreamer المسماة ugly وlibav (انظر INSTALL.ar.md)."
+if [[ "$deps_out" == *"MP3 decoder"* ]]; then
+  if [ "$SKIP_DEPS" -eq 0 ] && [ -n "$SUDO" ] && pm_supported \
+     && ask "MP3 playback needs extra audio codecs. Install them with $PM? (can be a large download)" \
+            "تشغيل MP3 يحتاج إلى مفككات صوت إضافية. تثبيتها عبر $PM؟ (قد يكون التنزيل كبيرًا)"; then
+    install_mp3_codecs
+    deps_out="$(check_deps 2>&1)" || true
+  fi
+  if [[ "$deps_out" == *"MP3 decoder"* ]]; then
+    printf '%s\n' "$deps_out" | grep '^WARNING' || true
+    say "MP3 files may not play until you install your distro's GStreamer 'ugly' and 'libav' plugins (see INSTALL.md)." \
+        "قد لا تعمل ملفات MP3 حتى تثبّت إضافات GStreamer المسماة ugly وlibav (انظر INSTALL.ar.md)."
+  fi
 fi
 
-# ---------------------------------------------------------------------- files
+# ---- files
 mkdir -p "$BIN" "$CFG_DIR" "$DEFAULT_AUDIO" "$HOME/.local/share"
 install -m 755 "$HERE/src/quran-player" "$BIN/quran-player"
 install -m 755 "$HERE/src/quran-player-download" "$BIN/quran-player-download"

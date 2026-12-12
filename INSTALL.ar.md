@@ -20,16 +20,16 @@
 2. يثبّت المشغّل في `~/.local/bin` ويشغّله عند تسجيل الدخول (خدمة systemd للمستخدم، أو ملف autostart في الأنظمة التي لا تحتوي systemd)؛
 3. يعرض عليك تنزيل تلاوة المنشاوي المرتّل لتعمل الأداة فورًا.
 
-الخيارات: `-y/--yes` (الموافقة على كل شيء)، `--no-deps`، `--no-audio`، `--english-only`. ويمكن تشغيله مرة أخرى بأمان بعد أي تحديث.
+الخيارات: `-y/--yes` (الموافقة على كل شيء)، `--no-deps`، `--no-audio`، `--english-only`، `--verbose` (يعرض ناتج مدير الحزم، وإلا فيُحفظ في `~/.local/share/quran-player-install.log`). ويمكن تشغيله مرة أخرى بأمان بعد أي تحديث.
 
 ## الأنظمة المدعومة
 
 | العائلة | مدير الحزم | الحالة |
 | --- | --- | --- |
 | Fedora (وRHEL وRocky وAlma) | `dnf` | جُرّب Fedora Workstation 44 (GNOME)، والبقية بأفضل جهد |
-| Debian وUbuntu وLinux Mint وPop!_OS وelementary وZorin وMX ومشتقاتها | `apt` | جُرّب تثبيت المتطلبات في حاوية Ubuntu 24.04 نظيفة؛ والاستخدام على سطح المكتب لم يُختبر |
-| Arch وManjaro وEndeavourOS ومشتقاتها | `pacman` | جُرّب تثبيت المتطلبات في حاوية Arch Linux نظيفة؛ والاستخدام على سطح المكتب لم يُختبر |
-| openSUSE Leap / Tumbleweed | `zypper` | جُرّب تثبيت المتطلبات في حاوية openSUSE Tumbleweed نظيفة؛ والاستخدام على سطح المكتب لم يُختبر |
+| Debian وUbuntu وLinux Mint وPop!_OS وelementary وZorin وMX ومشتقاتها | `apt` | في حاوية Ubuntu 24.04: عمل المثبّت وبدأ المشغّل دون واجهة حقيقية؛ والاستخدام على سطح المكتب لم يُختبر |
+| Arch وManjaro وEndeavourOS ومشتقاتها | `pacman` | في حاوية Arch Linux: عمل المثبّت وبدأ المشغّل دون واجهة حقيقية؛ والاستخدام على سطح المكتب لم يُختبر |
+| openSUSE Leap / Tumbleweed | `zypper` | جُرّب تثبيت المتطلبات في حاوية openSUSE Tumbleweed نظيفة؛ وفحص التشغيل لم يكن حاسمًا؛ والاستخدام على سطح المكتب لم يُختبر |
 | أي توزيعة أخرى | يدويًا | انظر «توزيعات أخرى» |
 
 الأنظمة المعتمدة على الصور (Silverblue وKinoite وBazzite ونحوها): ثبّت الحزم بـ `rpm-ostree` أو شغّل المثبّت داخل toolbox/distrobox. لم تُختبر.

@@ -39,7 +39,7 @@
 ## الأنظمة المدعومة
 
 - **مُختبَر:** Fedora Workstation 44 (بيئة GNOME، جلسة Wayland، ثلاث شاشات).
-- **يدعمها المثبّت:** Fedora ومشتقات RHEL (`dnf`)، وDebian وUbuntu وLinux Mint وPop!_OS ومشتقاتها (`apt`)، وArch وManjaro وEndeavourOS (`pacman`)، وopenSUSE (`zypper`). جُرّب تثبيت المتطلبات في حاويات نظيفة لـ Ubuntu 24.04 وArch Linux وopenSUSE Tumbleweed؛ أما تشغيل المشغّل على سطح مكتب حقيقي فيها فلم يُختبر، وكذلك المشتقات. وفي أي توزيعة أخرى يخبرك المثبّت بما تثبّته يدويًا، انظر [INSTALL.ar.md](INSTALL.ar.md).
+- **يدعمها المثبّت:** Fedora ومشتقات RHEL (`dnf`)، وDebian وUbuntu وLinux Mint وPop!_OS ومشتقاتها (`apt`)، وArch وManjaro وEndeavourOS (`pacman`)، وopenSUSE (`zypper`). في حاويتين نظيفتين لـ Ubuntu 24.04 وArch Linux عمل المثبّت وبدأ المشغّل (دون واجهة حقيقية، على شاشة افتراضية). وفي openSUSE Tumbleweed ثُبّتت المتطلبات لكن فحص التشغيل لم يكن حاسمًا. أما الأيقونة والصوت وسطح المكتب الحقيقي فلم تُختبر إلا على Fedora، والمشتقات لم تُختبر. وفي أي توزيعة أخرى يخبرك المثبّت بما تثبّته يدويًا، انظر [INSTALL.ar.md](INSTALL.ar.md).
 - **أسطح المكتب:** تعمل الأيقونة عبر بروتوكول AppIndicator / StatusNotifier. يحتاج GNOME إلى إضافة AppIndicator (يعرض المثبّت تثبيتها). أما KDE Plasma وCinnamon وXFCE (مع إضافة status notifier) وغيرها مما يدعم StatusNotifier فمن المفترض أن تعمل لكنها لم تُختبر.
 - **التشغيل التلقائي:** خدمة systemd للمستخدم إن وُجدت، وإلا ملف autostart من XDG، فتعمل التوزيعات بدون systemd أيضًا.
 
@@ -54,7 +54,7 @@
 
 ## الملفات الصوتية
 
-لا يتضمن المستودع أي تسجيلات. يعرض المثبّت تنزيل تلاوة **محمد صديق المنشاوي، المرتّل (رواية حفص)** من موقع [mp3quran.net](https://www.mp3quran.net) مباشرة إلى جهازك (يسألك أولًا ويعرض حجم التنزيل). ويمكنك تشغيل الأمر في أي وقت:
+لا يتضمن المستودع أي تسجيلات. يعرض المثبّت تنزيل تلاوة **محمد صديق المنشاوي، المرتّل (رواية حفص)** من موقع [mp3quran.net](https://www.mp3quran.net) مباشرة إلى جهازك (نحو 1.6 جيجابايت؛ يسألك أولًا ويعرض الحجم). ويمكنك تشغيل الأمر في أي وقت:
 
     quran-player-download                 # المنشاوي المرتّل
     quran-player-download --search NAME   # قارئ آخر من mp3quran.net (بالاسم الإنجليزي)

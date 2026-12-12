@@ -29,8 +29,8 @@ If it says `curl: command not found`, use this line instead:
 
 The installer asks before it does anything big:
 
-1. **"Install the missing packages ...? [Y/n]"**: press `Enter` (that means yes). It may ask for your password. Type it and press `Enter`. You will not see any letters or dots while typing; that is normal.
-2. **"Download now? [Y/n]"**: press `Enter` to download the Minshawi recitation. The installer shows the size first. Keep the computer plugged in and online. If the download is interrupted, run the install line again and it continues.
+1. **"Install the missing packages ...? [Y/n]"**: press `Enter` (that means yes). It may ask for your password. Type it and press `Enter`. You will not see any letters or dots while typing; that is normal. Installing can take a few minutes and the screen may stay quiet meanwhile.
+2. **"Download now? [Y/n]"**: press `Enter` to download the Minshawi recitation. The installer shows the size first (about 1.6 GB, so use Wi-Fi or a plan with enough data). Keep the computer plugged in and online. If the download is interrupted, run the install line again and it continues.
 
 Wait until you see **Installed.**
 

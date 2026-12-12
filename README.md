@@ -41,7 +41,7 @@ In Arabic mode the layout is mirrored right-to-left, and surah names are shown w
 ## Supported systems
 
 - **Tested:** Fedora Workstation 44 (GNOME, Wayland session, three monitors).
-- **Installer support:** Fedora / RHEL family (`dnf`); Debian, Ubuntu, Linux Mint, Pop!_OS and derivatives (`apt`); Arch, Manjaro, EndeavourOS (`pacman`); openSUSE (`zypper`). Installing the requirements was verified in clean Ubuntu 24.04, Arch Linux and openSUSE Tumbleweed containers; running the player on a real desktop there is untested, and so are derivatives. On any other distribution the installer tells you what to install by hand, see [INSTALL.md](INSTALL.md).
+- **Installer support:** Fedora / RHEL family (`dnf`); Debian, Ubuntu, Linux Mint, Pop!_OS and derivatives (`apt`); Arch, Manjaro, EndeavourOS (`pacman`); openSUSE (`zypper`). In clean Ubuntu 24.04 and Arch Linux containers the installer ran and the player started (headless, on a virtual display). On openSUSE Tumbleweed the requirements installed, but the start-up check was inconclusive. Tray icon, sound and real-desktop behaviour were only tested on Fedora, and derivatives are untested. On any other distribution the installer tells you what to install by hand, see [INSTALL.md](INSTALL.md).
 - **Desktops:** the tray icon uses the AppIndicator / StatusNotifier protocol. GNOME needs the AppIndicator extension (the installer offers it). KDE Plasma, Cinnamon, XFCE (with its status-notifier plugin) and other StatusNotifier desktops should work but are untested.
 - **Autostart:** a systemd user service when available, otherwise an XDG autostart entry, so distributions without systemd work too.
 
@@ -56,7 +56,7 @@ The installer checks for these and can install them for you:
 
 ## Audio
 
-No recordings are included in this repository. The installer offers to download the **Mohammed Siddiq Al-Minshawi, Murattal (Hafs)** recitation from [mp3quran.net](https://www.mp3quran.net) straight to your computer (it asks first and shows the download size). Run it again any time:
+No recordings are included in this repository. The installer offers to download the **Mohammed Siddiq Al-Minshawi, Murattal (Hafs)** recitation from [mp3quran.net](https://www.mp3quran.net) straight to your computer (about 1.6 GB; it asks first and shows the size). Run it again any time:
 
     quran-player-download                 # Minshawi, Murattal
     quran-player-download --search NAME   # another reciter listed on mp3quran.net
