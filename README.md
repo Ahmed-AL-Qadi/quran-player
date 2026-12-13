@@ -103,6 +103,10 @@ Log file: `~/.local/share/quran-player.log`
 
     ./uninstall.sh
 
+## Credits
+
+Recitation audio and the reciter catalogue come from [MP3Quran.net](https://www.mp3quran.net). Thank you to the site and to the reciters. Quran Player is an independent project; it is not affiliated with or endorsed by MP3Quran.net or any reciter.
+
 ## License
 
 MIT
