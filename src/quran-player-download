@@ -2,8 +2,10 @@
 """Download a Quran recitation for Quran Player from mp3quran.net.
 
 Default: Mohammed Siddiq Al-Minshawi, Hafs, Murattal.
-Nothing is bundled with Quran Player: the files go straight from that site to
-your computer. Running it again resumes partial files and skips finished ones.
+The recitation is looked up through the mp3quran.net public API (v4, with the
+older v3 as a fallback) and downloaded straight from that site to your
+computer. Nothing is bundled with Quran Player. Running it again resumes
+partial files and skips finished ones.
 """
 import argparse
 import http.client
@@ -18,8 +20,9 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-API_URL = "https://www.mp3quran.net/api/v3/reciters?language=eng"
-USER_AGENT = "quran-player-downloader/1.0 (+https://github.com/Ahmed-AL-Qadi/quran-player)"
+API_V4_URL = "https://api.mp3quran.net/v4/recitations?all=true"
+API_V3_URL = "https://www.mp3quran.net/api/v3/reciters?language=eng"
+USER_AGENT = "quran-player-downloader/1.1 (+https://github.com/Ahmed-AL-Qadi/quran-player)"
 CONFIG_PATH = os.path.expanduser("~/.config/quran-player/config.json")
 DEFAULT_AUDIO_DIR = os.path.expanduser("~/.local/share/quran-player/audio")
 TIMEOUT = 30
@@ -66,8 +69,8 @@ def fetch(url, method="GET", headers=None):
     return urllib.request.urlopen(request, timeout=TIMEOUT)
 
 
-def load_catalog():
-    with fetch(API_URL) as resp:
+def fetch_json(url):
+    with fetch(url) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -78,37 +81,108 @@ def has_all_surahs(moshaf):
         return False
 
 
-def default_candidates(catalog):
+def candidates_v4(query):
+    """Complete recitations from the v4 API. Each is {label, server, template}."""
+    catalog = fetch_json(API_V4_URL)
+    records = catalog.get("data") if isinstance(catalog, dict) else None
+    if not isinstance(records, list):
+        raise ValueError("unexpected response from the v4 API")
+    q = norm(query) if query else ""
+    found = []
+    for rec in records:
+        if not isinstance(rec, dict) or not (rec.get("coverage") or {}).get("complete"):
+            continue
+        reciter = rec.get("reciter") or {}
+        riwayahs = [r for r in (rec.get("riwayahs") or []) if isinstance(r, dict)]
+        if q:
+            haystack = norm("%s %s %s" % (reciter.get("name", ""), reciter.get("code", ""), rec.get("code", "")))
+            if q not in haystack:
+                continue
+        else:
+            codes = [r.get("code") for r in riwayahs]
+            if (reciter.get("code") != "muhammad-minshawi" or rec.get("style") != "murattal"
+                    or "hafs_an_asim" not in codes):
+                continue
+        audio = rec.get("audio") or {}
+        base = str(audio.get("base", ""))
+        files = audio.get("files") or {}
+        template = files.get("original") or next((v for v in files.values() if v), "")
+        if not base.startswith("http") or not template:
+            continue
+        found.append({
+            "label": "%s (%s) - %s, %s" % (
+                reciter.get("name", "?"), reciter.get("code", "?"),
+                ", ".join(str(r.get("code")) for r in riwayahs) or "?", rec.get("style", "?")),
+            "server": base if base.endswith("/") else base + "/",
+            "template": str(template),
+        })
+    return found
+
+
+def candidates_v3(query):
+    """Complete recitations from the older v3 API (kept as a fallback)."""
+    catalog = fetch_json(API_V3_URL)
+    q = norm(query) if query else ""
     found = []
     for reciter in catalog.get("reciters", []):
-        name = norm(reciter.get("name", ""))
-        if "minshawi" not in name or "siddiq" not in name:
+        rname = norm(reciter.get("name", ""))
+        if q:
+            if q not in rname:
+                continue
+        elif "minshawi" not in rname or "siddiq" not in rname:
             continue
         for moshaf in reciter.get("moshaf", []):
-            mname = norm(moshaf.get("name", ""))
-            if "murattal" in mname and "hafs" in mname and has_all_surahs(moshaf):
-                found.append((reciter, moshaf))
+            if not has_all_surahs(moshaf):
+                continue
+            if not q:
+                mname = norm(moshaf.get("name", ""))
+                if "murattal" not in mname or "hafs" not in mname:
+                    continue
+            server = str(moshaf.get("server", ""))
+            if not server.startswith("http"):
+                continue
+            found.append({
+                "label": "%s - %s" % (reciter.get("name"), moshaf.get("name")),
+                "server": server if server.endswith("/") else server + "/",
+                "template": "{surah:03d}.mp3",
+            })
     return found
 
 
-def search_candidates(catalog, query):
-    query = norm(query)
-    found = []
-    for reciter in catalog.get("reciters", []):
-        if query and query in norm(reciter.get("name", "")):
-            for moshaf in reciter.get("moshaf", []):
-                if has_all_surahs(moshaf):
-                    found.append((reciter, moshaf))
-    return found
+def find_candidates(query, api):
+    """Try v4, then v3. Returns (candidates, reached_a_catalogue, last_error)."""
+    reached = False
+    last_error = None
+    for name, loader in (("v4", candidates_v4), ("v3", candidates_v3)):
+        if api != "auto" and api != name:
+            continue
+        try:
+            cands = loader(query)
+        except (OSError, ValueError, TypeError, AttributeError, http.client.HTTPException) as err:
+            last_error = err
+            print("The %s catalogue is not available (%s)." % (name, err))
+            continue
+        reached = True
+        if cands:
+            print("Catalogue: mp3quran.net API %s" % name)
+            return cands, reached, None
+    return [], reached, last_error
 
 
-def choose(cands, interactive):
-    if len(cands) == 1 or not interactive:
-        if len(cands) > 1:
-            print("Several matches; using the first one (run in a terminal to choose).")
+def file_url(cand, n):
+    name = cand["template"].replace("{surah:03d}", "%03d" % n).replace("{surah}", str(n))
+    if "{" in name or "}" in name:
+        raise ValueError("unsupported file name pattern: %s" % cand["template"])
+    return cand["server"] + name
+
+
+def choose(cands, ask):
+    if len(cands) > 1 and not ask:
+        print("Several matches; using the first one.")
+    if len(cands) == 1 or not ask:
         return cands[0]
-    for i, (reciter, moshaf) in enumerate(cands, 1):
-        print("  %d. %s - %s" % (i, reciter.get("name"), moshaf.get("name")))
+    for i, cand in enumerate(cands, 1):
+        print("  %d. %s" % (i, cand["label"]))
     while True:
         try:
             raw = input("Choose a number: ").strip()
@@ -254,9 +328,11 @@ def main():
         description="Download a Quran recitation for Quran Player (default: Minshawi, Murattal).")
     parser.add_argument("--dir", help="audio folder (default: audio_dir from config.json)")
     parser.add_argument("--search", metavar="NAME",
-                        help="use another reciter listed on mp3quran.net (English name, e.g. alafasy)")
+                        help="use another reciter listed on mp3quran.net (e.g. alafasy)")
     parser.add_argument("--only", type=parse_only, metavar="LIST",
                         help="only these surahs, e.g. 1,18,112-114")
+    parser.add_argument("--api", choices=("auto", "v4", "v3"), default="auto",
+                        help="mp3quran.net API version to read the catalogue from (default: v4, then v3)")
     parser.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
     parser.add_argument("--dry-run", action="store_true", help="show what would be downloaded and stop")
     parser.add_argument("--no-restart", action="store_true", help="do not restart the player afterwards")
@@ -272,33 +348,28 @@ def main():
         "التسجيلات ملك لقرّائها وناشريها، فيُرجى الاطلاع على شروط الموقع.")
 
     audio_dir = os.path.expanduser(args.dir) if args.dir else configured_audio_dir()
-    try:
-        catalog = load_catalog()
-    except (OSError, ValueError, http.client.HTTPException) as err:
-        say("Could not read the mp3quran.net catalogue: %s" % err,
-            "تعذّرت قراءة فهرس mp3quran.net. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.")
-        return 1
-
-    cands = search_candidates(catalog, args.search) if args.search else default_candidates(catalog)
+    cands, reached, last_error = find_candidates(args.search, args.api)
     if not cands:
-        say("No matching complete recitation found in the catalogue (names may have changed). "
-            "Try: quran-player-download --search minshawi",
-            "لم يُعثر على تلاوة كاملة مطابقة في الفهرس. جرّب: quran-player-download --search minshawi")
+        if not reached:
+            say("Could not read the mp3quran.net catalogue: %s" % last_error,
+                "تعذّرت قراءة فهرس mp3quran.net. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.")
+        else:
+            say("No matching complete recitation found in the catalogue (names may have changed). "
+                "Try: quran-player-download --search minshawi",
+                "لم يُعثر على تلاوة كاملة مطابقة في الفهرس. جرّب: quran-player-download --search minshawi")
         return 1
     if len(cands) > 30:
         say("%d matches; please use a more specific name with --search." % len(cands))
         return 1
-    reciter, moshaf = choose(cands, sys.stdin.isatty())
-    server = str(moshaf.get("server", ""))
-    if not server.startswith("http"):
-        say("The catalogue entry has no usable server address.")
-        return 1
-    if not server.endswith("/"):
-        server += "/"
-    say("Recitation: %s - %s" % (reciter.get("name"), moshaf.get("name")))
+    cand = choose(cands, bool(args.search) and sys.stdin.isatty())
+    say("Recitation: %s" % cand["label"])
 
     wanted = args.only or list(range(1, 115))
-    urls = {n: "%s%03d.mp3" % (server, n) for n in wanted}
+    try:
+        urls = {n: file_url(cand, n) for n in wanted}
+    except ValueError as err:
+        say(str(err))
+        return 1
     try:
         os.makedirs(audio_dir, exist_ok=True)
     except OSError as err:

@@ -1,5 +1,13 @@
 # Changelog | سجل التغييرات
 
+## 1.1.2
+
+- Downloader reads the current mp3quran.net v4 API and falls back to v3 (`--api v4|v3` to force one)
+- Credits section for MP3Quran.net in the READMEs
+
+- أداة التنزيل تقرأ الآن الإصدار الرابع من واجهة mp3quran.net وتعود إلى الثالث عند تعذّره (`--api v4|v3` لفرض أحدهما)
+- إضافة قسم شكر لموقع MP3Quran.net في ملفي README
+
 ## 1.1.1
 
 - Installer: quieter output (package-manager output goes to ~/.local/share/quran-player-install.log, `--verbose` shows it); extra audio codecs are installed only when no MP3 decoder is found; non-interactive apt
